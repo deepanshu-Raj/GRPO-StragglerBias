@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local configuration
+.env
+.DS_Store
+
+# Large generated artifacts
+data/
+checkpoints/
+.cache/
+wandb/
+*.safetensors
+*.pt
+*.pth
+
+# Keep logs/, results/ and figures/ versioned
