@@ -135,6 +135,176 @@ sampling settings (temperature=0.8), then benchmark training
 memory and throughput before choosing the C0 model.
 
 
----
+## Pilot Model Selection and Straggler Diagnostics
 
-*Expand this log as experiments are implemented and validated.*
+**Date:** November 15, 2026 (America/Chicago)
+**Status:** Completed
+**Decision:** Qwen2.5-1.5B-Instruct, temperature 1.0
+
+### Objective
+
+Identify a model and decoding configuration suitable for studying
+length-dependent straggler dropping in Group Relative Policy
+Optimization (GRPO).
+
+We require:
+- Mixed correct and incorrect trajectories within prompt groups.
+- Meaningful variation in trajectory length.
+- A measurable association between reward and completion length.
+- Feasible generation and training costs.
+
+### Experimental preparation
+
+1. Downloaded GSM8K and pinned Qwen2.5 model revisions.
+2. Tested initial prompts and identified answer-format failures,
+   short-answer collapse, and occasional generation loops.
+3. Adopted P2: arithmetic reasoning instructions, a synthetic worked
+   example, and a requested final numerical answer.
+4. Improved deterministic reward extraction to accept explicit markers,
+   LaTeX answers, terminal equations, and unambiguous concluding prose.
+5. Validated reward extraction using regression tests and an offline
+   80-completion probe. Correctly credited answers increased from
+   31/80 to 48/80; extraction coverage reached 76/80.
+6. Ran four matched generation pilots.
+7. Compared full-group rewards against shortest-6 selection.
+
+### Experimental configuration
+
+| Parameter | Configuration |
+|---|---|
+| Dataset | GSM8K train |
+| Prompts | 40 matched questions |
+| Sampling seed | 42 |
+| Group size | 8 completions |
+| Models | Qwen2.5-0.5B-Instruct, Qwen2.5-1.5B-Instruct |
+| Temperatures | 0.8, 1.0 |
+| Top-p | 0.95 |
+| Top-k | 0 (disabled) |
+| Maximum output tokens | 2048 |
+| Prompt | P2 |
+| Reward | Binary final-answer correctness |
+| GPU | NVIDIA L40S |
+| Total completions | 1280 |
+
+Model revisions:
+
+- 0.5B: `7ae557604adf67be50417f59c2c2f167def9a775`
+- 1.5B: `989aa7980e4cf806f80c7fef2b1adb7bc71aa306`
+
+### Pilot results
+
+| Model | T | Full % | Short6 % | Long2 % | Bias (pp) | Info6 % |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.5B | 1.0 | 20.9 | 23.8 | 12.5 | +2.8 | 60.0 |
+| 0.5B | 0.8 | 33.4 | 32.9 | 35.0 | -0.5 | 65.0 |
+| 1.5B | 1.0 | 54.7 | 58.3 | 43.8 | +3.6 | 72.5 |
+| 1.5B | 0.8 | 63.7 | 68.3 | 50.0 | +4.6 | 62.5 |
+
+Within-prompt reward-length association:
+
+| Model | T | Short6 - Long2 (pp) | 95% bootstrap CI | Mean lengths (Short6 / Long2) |
+|---|---:|---:|---|---:|
+| 0.5B | 1.0 | +11.2 | [+1.2, +20.8] | 149.3 / 477.2 |
+| 0.5B | 0.8 | -2.1 | [-12.1, +7.1] | 143.0 / 277.7 |
+| 1.5B | 1.0 | +14.6 | [+4.2, +24.6] | 133.4 / 317.5 |
+| 1.5B | 0.8 | +18.3 | [+7.5, +29.2] | 123.0 / 209.7 |
+
+Each configuration contains 40 prompt groups with eight completions
+per group. Short6 consists of the six shortest completions within
+each group; Long2 consists of the discarded two. Equal lengths are
+resolved using completion index.
+
+Confidence intervals use 5000 prompt-level bootstrap resamples
+(seed 42), preserving the grouped experimental structure.
+
+### Metric interpretation
+
+- **Full %:** mean reward across all eight completions.
+- **Short6 %:** mean reward among the six shortest completions.
+- **Long2 %:** mean reward among the two longest completions.
+- **Bias (pp):** Short6 minus Full, in percentage points.
+- **Short6 - Long2:** paired within-prompt reward difference.
+- **Info6 %:** percentage of retained groups containing both
+  successful and unsuccessful completions.
+- **Mean length:** generated output tokens, excluding prompt tokens.
+
+A positive selection bias indicates that shortest-6 selection
+overstates the average reward observed across all eight rollouts.
+
+With six retained and two discarded trajectories:
+
+    Short6 - Full = (Short6 - Long2) / 4
+
+This identity applies to group-averaged reward differences.
+
+### Model selection
+
+**Selected: Qwen2.5-1.5B-Instruct, T=1.0, top-p=0.95.**
+
+Reasons:
+
+1. The highest informative-group retention among the 1.5B settings:
+   72.5% after shortest-6 selection.
+2. A balanced reward rate of 54.7%, supporting reward variation.
+3. A substantial completion-length tail (P99 approximately 1542
+   tokens), compared with approximately 455 at T=0.8.
+4. Short6 exceeds Long2 by 14.6 percentage points, with a 95%
+   bootstrap CI of [+4.2, +24.6] pp.
+
+Although T=0.8 exhibits a larger observed reward-selection effect,
+T=1.0 provides a preferable balance of reward diversity and
+trajectory-length variability for the proposed study.
+
+### Scope and limitations
+
+These results demonstrate a reward-length association and a shift
+in observed mean reward under shortest-6 selection.
+
+They do NOT yet establish:
+- Bias in the GRPO gradient estimator.
+- A causal effect of length on correctness.
+- Harm to downstream policy learning.
+- Equivalent effects under actual asynchronous rollout scheduling.
+
+Generated-token length is a proxy for straggler behavior; individual
+rollout latency was not independently measured.
+
+The pilot uses only 40 matched questions. The results are exploratory.
+
+### Artifacts and reproducibility
+
+Raw outputs:
+`results/metrics/pilot_qwen2.5-*/`
+
+Per-configuration generation logs:
+`logs/srun/pilot_qwen2.5-*.log`
+
+Comparison report and metric glossary:
+`logs/srun/pilot_comparison.log`
+
+Comparison implementation:
+`scripts/compare_pilot_stragglers.py`
+
+Generation implementation:
+`scripts/pilot_generation.py`
+
+Reward implementation:
+`src/grpo_straggler_bias/rewards.py`
+
+### Next stage
+
+Freeze the chosen model, decoding configuration, and reward parser.
+
+Implement and compare:
+
+- C0: Full-group GRPO (all eight rollouts).
+- C1: Shortest-6 straggler dropping.
+- C2: Random-6 dropping control.
+- C3: Bias-correction method, subject to estimator design.
+
+Deterministic shortest-6 selection excludes some trajectories with
+zero selection probability, so ordinary inverse-probability weighting
+alone cannot generally recover the full-group estimator.
+
+Subsequent experiments must separately evaluate gradient-estimator
+differences, training outcomes, and computational savings.

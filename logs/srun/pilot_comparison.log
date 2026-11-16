@@ -1,0 +1,61 @@
+GSM8K P2 PILOT — STRAGGLER-SELECTION COMPARISON
+40 matched prompts/config | G=8 | seed=42 | top_p=0.95 | cap=2048
+
+Model      T   Full%   Short6%   Long2%  Bias(pp)   Info6%          S6-L2(pp) [95% CI]    Len6    Len2
+------------------------------------------------------------------------------------------------------------------
+0.5B     1.0    20.9      23.8     12.5      +2.8     60.0         +11.2 [+1.2, +20.8]   149.3   477.2
+0.5B     0.8    33.4      32.9     35.0      -0.5     65.0          -2.1 [-12.1, +7.1]   143.0   277.7
+1.5B     1.0    54.7      58.3     43.8      +3.6     72.5         +14.6 [+4.2, +24.6]   133.4   317.5
+1.5B     0.8    63.7      68.3     50.0      +4.6     62.5         +18.3 [+7.5, +29.2]   123.0   209.7
+
+HOW TO READ THE COMPARISON
+Full%: mean binary reward across all 8 completions per prompt.
+Short6%: mean reward of the 6 shortest completions per prompt.
+Long2%: mean reward of the 2 longest completions per prompt.
+Bias(pp): Short6% - Full%, in percentage points.
+  Positive bias means shortest-6 selection overstates mean reward.
+S6-L2(pp): paired within-prompt Short6 minus Long2 reward difference.
+95% CI: prompt-level percentile bootstrap, 5000 resamples, seed=42.
+Info6%: groups retaining both correct and incorrect completions.
+Len6/Len2: mean generated-token length of retained/dropped samples.
+IMPORTANT: This is reward selection, not GRPO gradient bias.
+
+RESULTS/METRICS GLOSSARY
+
+summary.json:
+  model/revision: exact Hugging Face checkpoint identity.
+  seed: sampling/generation seed.
+  prompts: number of GSM8K questions.
+  completions: total generated trajectories (prompts x group size).
+  max_new_tokens: maximum output tokens per completion.
+  temperature: logit scaling before sampling.
+  top_p: nucleus sampling threshold.
+  top_k: fixed-size candidate truncation; 0 means disabled here.
+  length_percentiles: distribution of output-token lengths.
+  reward_rate: fraction of completions with correct final answers.
+  parseable_answer_rate: fraction with extractable final answers.
+  informative_group_rate: fraction of full G=8 groups with both rewards.
+  cap_truncation_rates: fraction of completions reaching each token cap.
+  generation_time_s: total generation wall time.
+  generated_tokens_per_s: observed generation throughput.
+  peak_cuda_allocated_gb: peak live CUDA memory during inference.
+  peak_cuda_reserved_gb: peak CUDA caching-allocator reservation.
+  gpu: hardware used for the pilot.
+
+completions.jsonl (one row per generated trajectory):
+  dataset_idx: source GSM8K train-set index.
+  prompt_idx: index within the sampled set of 40 questions.
+  completion_idx: completion index within its group (0..7).
+  completion: generated text.
+  length: number of generated output tokens.
+  has_answer: whether an answer could be extracted.
+  reward: binary final-answer correctness (0 or 1).
+  finished_eos: whether generation ended with EOS.
+  truncated: whether generation hit the maximum-token cap.
+  elapsed_group_s: wall time for all 8 samples of one prompt.
+
+DECISION
+Selected: Qwen2.5-1.5B-Instruct, T=1.0, top_p=0.95, P2, G=8.
+Rationale: 72.5% informative Short6 groups, broad length variation,
+and a measurable reward-length association.
+This does not establish gradient bias or downstream training harm.
