@@ -1,0 +1,74 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 15932.87it/s]
+[1/40] median=88 truncated=0/8 correct=8/8 time=1.7s
+[2/40] median=269 truncated=0/8 correct=0/8 time=8.6s
+[3/40] median=254.5 truncated=0/8 correct=1/8 time=4.6s
+[4/40] median=154 truncated=0/8 correct=3/8 time=3.8s
+[5/40] median=107 truncated=0/8 correct=8/8 time=1.8s
+[6/40] median=189 truncated=0/8 correct=6/8 time=3.1s
+[7/40] median=84 truncated=0/8 correct=7/8 time=1.3s
+[8/40] median=177.5 truncated=0/8 correct=5/8 time=2.8s
+[9/40] median=104 truncated=0/8 correct=2/8 time=2.3s
+[10/40] median=107.5 truncated=0/8 correct=7/8 time=2.4s
+[11/40] median=58.5 truncated=0/8 correct=6/8 time=1.2s
+[12/40] median=160 truncated=0/8 correct=4/8 time=3.1s
+[13/40] median=75.5 truncated=0/8 correct=8/8 time=1.4s
+[14/40] median=125 truncated=0/8 correct=4/8 time=2.3s
+[15/40] median=120 truncated=0/8 correct=6/8 time=2.9s
+[16/40] median=161 truncated=0/8 correct=1/8 time=2.3s
+[17/40] median=130.5 truncated=0/8 correct=3/8 time=2.5s
+[18/40] median=131 truncated=0/8 correct=5/8 time=8.0s
+[19/40] median=173.5 truncated=0/8 correct=7/8 time=3.3s
+[20/40] median=161 truncated=0/8 correct=7/8 time=5.6s
+[21/40] median=98.5 truncated=0/8 correct=8/8 time=2.3s
+[22/40] median=122 truncated=0/8 correct=3/8 time=1.9s
+[23/40] median=140.5 truncated=0/8 correct=7/8 time=3.9s
+[24/40] median=249.5 truncated=0/8 correct=0/8 time=4.9s
+[25/40] median=102.5 truncated=0/8 correct=7/8 time=1.8s
+[26/40] median=102 truncated=0/8 correct=8/8 time=3.2s
+[27/40] median=75 truncated=0/8 correct=6/8 time=2.2s
+[28/40] median=130 truncated=0/8 correct=8/8 time=1.9s
+[29/40] median=159.5 truncated=0/8 correct=2/8 time=4.7s
+[30/40] median=199.5 truncated=0/8 correct=2/8 time=3.8s
+[31/40] median=89 truncated=0/8 correct=3/8 time=1.4s
+[32/40] median=119 truncated=0/8 correct=5/8 time=1.9s
+[33/40] median=94.5 truncated=0/8 correct=6/8 time=1.9s
+[34/40] median=167 truncated=0/8 correct=6/8 time=2.8s
+[35/40] median=111 truncated=0/8 correct=4/8 time=3.7s
+[36/40] median=115.5 truncated=0/8 correct=7/8 time=1.9s
+[37/40] median=170.5 truncated=0/8 correct=3/8 time=3.0s
+[38/40] median=97.5 truncated=0/8 correct=7/8 time=1.7s
+[39/40] median=91 truncated=0/8 correct=6/8 time=1.5s
+[40/40] median=112 truncated=0/8 correct=8/8 time=1.7s
+
+SUMMARY
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "seed": 42,
+  "prompts": 40,
+  "completions": 320,
+  "max_new_tokens": 2048,
+  "temperature": 0.8,
+  "top_p": 1.0,
+  "top_k": 0,
+  "length_percentiles": {
+    "50": 125.0,
+    "90": 231.60000000000014,
+    "95": 283.30000000000007,
+    "99": 454.9300000000001
+  },
+  "reward_rate": 0.6375,
+  "parseable_answer_rate": 0.925,
+  "informative_group_rate": 0.775,
+  "cap_truncation_rates": {
+    "512": 0.009375,
+    "1024": 0.0,
+    "1536": 0.0,
+    "2048": 0.0
+  },
+  "generation_time_s": 117.009,
+  "generated_tokens_per_s": 395.61,
+  "peak_cuda_allocated_gb": 3.168,
+  "peak_cuda_reserved_gb": 3.564,
+  "gpu": "NVIDIA L40S"
+}

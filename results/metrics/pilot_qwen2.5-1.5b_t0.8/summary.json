@@ -1,0 +1,31 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "seed": 42,
+  "prompts": 40,
+  "completions": 320,
+  "max_new_tokens": 2048,
+  "temperature": 0.8,
+  "top_p": 0.95,
+  "top_k": 0,
+  "length_percentiles": {
+    "50": 125.0,
+    "90": 231.60000000000014,
+    "95": 283.30000000000007,
+    "99": 454.9300000000001
+  },
+  "reward_rate": 0.6375,
+  "parseable_answer_rate": 0.925,
+  "informative_group_rate": 0.775,
+  "cap_truncation_rates": {
+    "512": 0.009375,
+    "1024": 0.0,
+    "1536": 0.0,
+    "2048": 0.0
+  },
+  "generation_time_s": 117.009,
+  "generated_tokens_per_s": 395.61,
+  "peak_cuda_allocated_gb": 3.168,
+  "peak_cuda_reserved_gb": 3.564,
+  "gpu": "NVIDIA L40S"
+}
