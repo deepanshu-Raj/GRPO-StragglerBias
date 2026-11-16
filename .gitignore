@@ -21,3 +21,5 @@ wandb/
 # Keep logs/, results/ and figures/ versioned
 /.cache/
 /data/
+# Editable-install metadata (pip install -e .)
+*.egg-info/
