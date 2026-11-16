@@ -19,3 +19,5 @@ wandb/
 *.pth
 
 # Keep logs/, results/ and figures/ versioned
+/.cache/
+/data/
