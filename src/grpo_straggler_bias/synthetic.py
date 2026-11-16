@@ -203,3 +203,96 @@ def default_type_model() -> TypeModel:
     return softmax_type_model(
         p=[0.30, 0.25, 0.15, 0.30], length=[2, 3, 1, 7], reward=[1.0, 1.0, 0.0, 0.0]
     )
+
+
+# --------------------------------------------------------------------------------------------
+# Continuous toy (mirrors analysis/toy/toy_bias_check.py): lognormal lengths per type
+# --------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ContinuousToy:
+    """SYNTHETIC softmax policy over types with lognormal lengths (unbounded support)."""
+
+    p: Tensor
+    reward: Tensor
+    log_mu: Tensor
+    sigma: float
+
+    @staticmethod
+    def default() -> ContinuousToy:
+        return ContinuousToy(
+            p=torch.tensor([0.30, 0.25, 0.15, 0.30], dtype=DTYPE),
+            reward=torch.tensor([1.0, 1.0, 0.0, 0.0], dtype=DTYPE),
+            log_mu=torch.log(torch.tensor([150.0, 300.0, 120.0, 700.0], dtype=DTYPE)),
+            sigma=0.35,
+        )
+
+    @property
+    def score_table(self) -> Tensor:
+        return torch.eye(self.p.shape[0], dtype=DTYPE) - self.p
+
+    def grad_true(self) -> Tensor:
+        return (self.p * self.reward) @ self.score_table
+
+    def cdf(self, L: Tensor) -> Tensor:
+        z = (torch.log(L).unsqueeze(-1) - self.log_mu) / self.sigma
+        return (self.p * 0.5 * (1 + torch.erf(z / math.sqrt(2)))).sum(-1)
+
+    def sample(self, n: int, G: int, gen: torch.Generator) -> tuple[Tensor, Tensor, Tensor]:
+        """types [n, G], lengths [n, G], rewards [n, G]."""
+        k = torch.multinomial(self.p, n * G, replacement=True, generator=gen).reshape(n, G)
+        L = torch.exp(self.log_mu[k] + self.sigma * torch.randn(n, G, dtype=DTYPE, generator=gen))
+        return k, L, self.reward[k]
+
+
+def toy_condition_estimates(
+    toy: ContinuousToy, n: int, G: int, K: int, eps: float, gen: torch.Generator
+) -> dict[str, Tensor]:
+    """Per-group gradient estimates [n, D] for the conditions in the findings table.
+
+    Uses the library end to end (masks, q, weights, baselines). C3* = exact (oracle) q.
+    The C5 coin is drawn per group here (each simulated group stands for one step).
+    """
+    from .keep_prob import (
+        binom_keep_prob,
+        eps_wait_incl_prob,
+        group_ecdf_keep_prob,
+        random_k_mask,
+        shortest_k_mask,
+    )
+    from .weights import gradient_estimate, weighted_advantages
+
+    k, L, r = toy.sample(n, G, gen)
+    S = toy.score_table[k]
+    short = shortest_k_mask(L, K, gen)
+    full = torch.ones_like(short)
+    rnd = random_k_mask(n, G, K, gen)
+    wait = (torch.rand(n, 1, dtype=DTYPE, generator=gen) < eps).expand(n, G)
+    m5 = short | wait
+    q = binom_keep_prob(toy.cdf(L), G, K)
+    q_grp = group_ecdf_keep_prob(L, K)
+    pi5 = eps_wait_incl_prob(q, eps)
+
+    def est(mask, pi, baseline, norm=G, cap=None, constant=0.0):
+        out = weighted_advantages(r, mask, pi, baseline=baseline, cap=cap, constant=constant)
+        return gradient_estimate(out.weighted_advantage, S, norm)
+
+    return {
+        "C0 group-mean /G": est(full, None, "kept_mean"),
+        "C0 RLOO /G": est(full, None, "weighted_loo"),
+        "C1 shortest-6, kept-mean /K": est(short, None, "kept_mean", norm=K),
+        "C2 random-6, kept-mean /K": est(rnd, None, "kept_mean", norm=K),
+        "C3* true-q HT, b=0 /G": est(short, q, "constant"),
+        "C3* true-q HT, b=0.5 /G": est(short, q, "constant", constant=0.5),
+        "C3* true-q, weighted LOO /G": est(short, q, "weighted_loo"),
+        "C3* true-q, HT-LOO /G": est(short, q, "ht_loo"),
+        "C3 group-ECDF, weighted LOO /G": est(short, q_grp, "weighted_loo"),
+        "C3 group-ECDF, b=0 /G": est(short, q_grp, "constant"),
+        "C4-oracle-q cap 10, b=0 /G": est(short, q, "constant", cap=10.0),
+        "C4-oracle-q cap 10, weighted LOO /G": est(short, q, "weighted_loo", cap=10.0),
+        "C5 true-pi, b=0 /G": est(m5, pi5, "constant"),
+        "C5 true-pi, weighted LOO /G": est(m5, pi5, "weighted_loo"),
+        "C5 true-pi, HT-LOO /G": est(m5, pi5, "ht_loo"),
+        "C5 with plain q (WRONG), b=0 /G": est(m5, q, "constant"),
+    }
