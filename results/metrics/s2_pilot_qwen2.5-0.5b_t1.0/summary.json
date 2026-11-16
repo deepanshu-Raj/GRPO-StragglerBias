@@ -1,0 +1,26 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "seed": 42,
+  "prompts": 40,
+  "completions": 320,
+  "max_new_tokens": 2048,
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "top_k": 0,
+  "length_percentiles": {
+    "50": 275.5,
+    "90": 1372.700000000002,
+    "95": 2048.0,
+    "99": 2048.0
+  },
+  "reward_rate": 0.103125,
+  "parseable_answer_rate": 0.478125,
+  "informative_group_rate": 0.5,
+  "cap_truncation_rates": {
+    "512": 0.253125,
+    "1024": 0.13125,
+    "1536": 0.09375,
+    "2048": 0.071875
+  }
+}
