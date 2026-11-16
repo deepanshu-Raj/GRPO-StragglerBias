@@ -1,54 +1,144 @@
+"""Deterministic GSM8K answer extraction and binary correctness reward.
+
+The extractor identifies the model's *final intended numerical answer*, not the
+quality of its reasoning. It never uses the reference answer during extraction.
+"""
+
+from __future__ import annotations
+
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
-ANSWER_PATTERN = re.compile(
-    r"####\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)"
-    r"(?:\.\d+)?)\s*[.!]?\s*$"
-)
-
+# Signed integers/decimals, optionally with thousands separators.
 NUMBER = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 
-MARKED_ANSWER_PATTERN = re.compile(
-    rf"(?<!#)####(?!#)\s*({NUMBER})"
-    rf"|\\boxed\s*\{{\s*({NUMBER})\s*\}}"
+_HASH_ANSWER = re.compile(rf"(?<!#)####(?!#)\s*\$?\s*(?P<num>{NUMBER})(?![\d,])")
+
+# GSM8K reference answers must have a standalone final marker.
+_REFERENCE_LINE = re.compile(rf"\s*####\s*(?P<num>{NUMBER})\s*")
+
+_BOXED_ANSWER = re.compile(rf"\\boxed\{{\s*\$?\s*(?P<num>{NUMBER})\s*\}}")
+
+_BARE_NUMBER = re.compile(
+    rf"^\s*(?:\#{{1,6}}\s*)?\$?\s*(?P<num>{NUMBER})"
+    r"(?:\s+[A-Za-z]+){0,4}[.!]?\s*$"
+)
+
+_NUMBER_IN_TEXT = re.compile(rf"(?<![\w.])\$?\s*(?P<num>{NUMBER})(?!\w)")
+
+# Final equation, including optional Markdown/LaTeX formatting.
+_TERMINAL_EQUATION = re.compile(
+    rf"=\s*(?:\\\(\s*)?(?:\*\*)?\$?\s*(?P<num>{NUMBER})(?![\d,])"
+    r"(?:\*\*)?(?:\\\))?(?:\s+\\\])?"
+    r"(?:\s+[A-Za-z]+(?:[-'][A-Za-z]+)?){0,24}\s*[.!]?\s*$"
+)
+
+_FINAL_CUE = re.compile(
+    r"\b(?:therefore|thus|hence|finally|conclusion|"
+    r"answer|result|total|altogether|remaining|left|"
+    r"there\s+(?:is|are|were)|has|have|had|gets|got|"
+    r"keeps|received|receives|needed|needs|would|"
+    r"will|equals|so)\b",
+    flags=re.IGNORECASE,
 )
 
 
-def extract_completion_answer(text: str) -> Decimal | None:
-    matches = list(MARKED_ANSWER_PATTERN.finditer(text))
-
-    if not matches:
+def _as_decimal(raw: str) -> Decimal | None:
+    try:
+        value = Decimal(raw.replace(",", ""))
+    except (InvalidOperation, ValueError):
         return None
-
-    last = matches[-1]
-
-    # Exclude intermediate calculations and early markers.
-    if len(text[last.end() :].strip()) > 120:
-        return None
-
-    value = last.group(1) or last.group(2)
-    return Decimal(value.replace(",", ""))
+    return value if value.is_finite() else None
 
 
 def extract_answer(text: str) -> Decimal | None:
-    """Extract the final GSM8K numerical answer."""
-    match = ANSWER_PATTERN.search(text)
+    """Strict GSM8K reference-answer extraction.
 
-    if match is None:
+    Accept only a standalone '#### <number>' line.
+    Reject units, trailing text, and partial numeric prefixes.
+    """
+    markers = [line for line in text.splitlines() if "####" in line]
+
+    if not markers:
         return None
 
-    return Decimal(match.group(1).replace(",", ""))
+    match = _REFERENCE_LINE.fullmatch(markers[-1])
+
+    return _as_decimal(match.group("num")) if match else None
+
+
+def _unmarked_final_answer(text: str) -> Decimal | None:
+    """Conservative fallback for natural-language final answers."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    if not lines:
+        return None
+
+    # Inspect only the final nonempty line.
+    last = lines[-1]
+
+    # Normalize light Markdown and LaTeX formatting.
+    last = (
+        last.replace("**", "").replace(r"\(", "").replace(r"\)", "").strip().strip("`")
+    )
+
+    # 1. Terminal computation:
+    # "48 / 3 = 16 seashells."
+    # "He will collect 200 / 4 = 50 tins each day."
+    equation = _TERMINAL_EQUATION.search(last)
+
+    if equation:
+        return _as_decimal(equation.group("num"))
+
+    # 2. Standalone answer:
+    # "16", "$4", "55 blocks.", "# 18"
+    bare = _BARE_NUMBER.fullmatch(last)
+
+    if bare:
+        return _as_decimal(bare.group("num"))
+
+    # 3. Unambiguous concluding statement:
+    # "There were 16 seashells for Leigh."
+    # "Therefore, the answer is 16."
+    numbers = list(_NUMBER_IN_TEXT.finditer(last))
+
+    if len(numbers) == 1 and _FINAL_CUE.search(last):
+        return _as_decimal(numbers[0].group("num"))
+
+    # Ambiguous: abstain rather than guess.
+    return None
+
+
+def extract_completion_answer(text: str) -> Decimal | None:
+    """Extract the model's intended final numerical answer.
+
+    Priority:
+    1. Last explicit #### or boxed answer near the end
+    2. Terminal equation
+    3. Standalone answer
+    4. Unambiguous concluding statement
+    """
+    marked = list(_HASH_ANSWER.finditer(text)) + list(_BOXED_ANSWER.finditer(text))
+
+    if marked:
+        final_mark = max(
+            marked,
+            key=lambda m: m.start(),
+        )
+
+        # Reject early markers followed by substantial text.
+        if len(text[final_mark.end() :].strip()) <= 120:
+            return _as_decimal(final_mark.group("num"))
+
+    return _unmarked_final_answer(text)
 
 
 def correctness_reward(
     completion: str,
     reference: str,
 ) -> float:
-    """Binary reward for exact numerical correctness."""
+    """Binary reward based only on final-answer correctness."""
     prediction = extract_completion_answer(completion)
     target = extract_answer(reference)
 
-    if target is None:
-        raise ValueError("Invalid GSM8K reference answer")
-
-    return float(prediction is not None and prediction == target)
+    return float(prediction is not None and target is not None and prediction == target)
