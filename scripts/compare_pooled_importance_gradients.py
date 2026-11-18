@@ -52,7 +52,7 @@ def parse_args():
         "--output-dir",
         type=Path,
         default=Path(
-            "results/metrics/matched_c3_pooled_uncensored_qwen2.5-1.5b_t1.0_seed42_lm_head"
+            "results/metrics/pooled_uncensored_ht_qwen2.5-1.5b_t1.0_seed42_lm_head"
         ),
     )
     args = parser.parse_args()
