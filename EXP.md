@@ -308,3 +308,52 @@ alone cannot generally recover the full-group estimator.
 
 Subsequent experiments must separately evaluate gradient-estimator
 differences, training outcomes, and computational savings.
+
+## Full-Group GRPO Baseline — November 17, 2026
+
+**Status:** Completed and evaluated.
+
+### Configuration
+- Model: Qwen2.5-1.5B-Instruct (pinned revision)
+- Dataset: GSM8K train; held-out evaluation on GSM8K test
+- Training: Full-parameter fine-tuning, Dr. GRPO
+- Group size: 8, no dropping
+- Temperature: 1.0; top-p: 0.95
+- Learning rate: 1e-6
+- Optimizer steps: 150; seed: 42
+- Hardware: 1x NVIDIA H100
+
+### Training
+- Runtime: 505.05 seconds (8m 25s)
+- Throughput: 0.297 optimizer steps/second
+- Peak allocated GPU memory: 12.97 GB
+- Peak reserved GPU memory: 14.02 GB
+- Checkpoints: every 50 steps, last 2 retained
+
+### Held-Out Evaluation
+Identical 128 GSM8K test questions; greedy decoding.
+
+| Metric | Pretrained | Trained |
+|---|---:|---:|
+| Correct | 79/128 | 78/128 |
+| Accuracy | 61.72% | 60.94% |
+| Mean completion tokens | 131.77 | 136.75 |
+
+Accuracy changed by -0.78 percentage points (one example).
+The difference is too small to establish a generalization effect.
+
+### Training Method Benchmark
+10 steps on the same H100:
+- LoRA: 60.4 seconds
+- Full fine-tuning: 32.7 seconds
+
+Full fine-tuning was 1.85x faster in this short benchmark.
+No general performance conclusion is drawn from this alone.
+
+### Interpretation
+The full-group reference training pipeline was successfully
+validated. These results do not yet establish selection-induced
+gradient bias or downstream performance differences.
+
+Next: shortest-6 selection, random-6 control, and corrections.
+
