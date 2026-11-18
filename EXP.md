@@ -469,4 +469,52 @@ For correction, distinguish two inclusion probabilities:
 
 Horvitz–Thompson weighting can recover a population gradient under correct marginal inclusion probabilities, positivity, and appropriate baseline assumptions. It cannot reconstruct the missing contributions of one fixed realized group exactly. Estimated probabilities, group-dependent baselines, and extreme weights can introduce bias or substantial variance.
 
-**Next milestone:** Evaluate C3 against matched Full-group gradients before integrating correction into additional GRPO training runs.
+## Confirmatory Online Training Evaluation — November 18, 2026
+
+**Status:** Completed.
+
+Four GRPO conditions were independently trained for 150 optimizer steps from the same pinned Qwen2.5-1.5B-Instruct checkpoint, using a constant reward baseline of 0.5, G=8, K=6, and seed 42.
+
+The occasional-full-group condition used a configured wait probability of ε=0.5. Full-group waiting occurred in 60/150 groups (40% observed).
+
+### Confirmatory GSM8K Evaluation
+
+We evaluated the pretrained model and all four trained policies on the same 1,191 previously unused GSM8K test questions. These examples excluded the original 128-question exploratory subset using the same seeded dataset permutation. Evaluation used greedy decoding.
+
+| Condition | Correct / 1191 | Accuracy |
+|---|---:|---:|
+| Pretrained | 715 | 60.03% |
+| Full-group | 736 | **61.80%** |
+| Shortest-6 | 731 | 61.38% |
+| Random-6 | 727 | 61.04% |
+| Occasional Full-group (ε=0.5) | 730 | 61.29% |
+
+### Paired Statistical Analysis
+
+Paired bootstrap confidence intervals were calculated over evaluation questions using 10,000 resamples, seed 42.
+
+| Comparison | Difference (pp) | 95% CI (pp) |
+|---|---:|---|
+| Pretrained − Full-group | −1.763 | [−3.359, −0.168] |
+| Shortest-6 − Full-group | −0.420 | [−2.015, +1.259] |
+| Random-6 − Full-group | −0.756 | [−2.351, +0.840] |
+| Occasional Full-group − Full-group | −0.504 | [−2.183, +1.092] |
+| Occasional Full-group − Shortest-6 | −0.084 | [−1.763, +1.595] |
+
+Full-group outperformed the pretrained checkpoint on this evaluation subset, with a paired confidence interval excluding zero.
+
+No selection condition exhibited a distinguishable accuracy difference from Full-group at the 95% paired-bootstrap level. Occasional Full-group did not demonstrate an improvement over Shortest-6.
+
+The apparent Random-6 advantage observed on the exploratory 128-question subset did not persist in the larger confirmatory evaluation.
+
+### Experimental Conclusions
+
+1. Shortest-K selection can remove informative responses and substantially alter finite-sample GRPO gradient direction.
+2. Random dropping produced better gradient alignment than deterministic shortest-K selection on matched offline rollouts.
+3. Pooled importance weighting did not reliably restore gradient alignment. Censored Kaplan–Meier estimation provided a modest improvement.
+4. Occasional full-group waiting provides exact conditional gradient recovery in expectation for a fixed group under the constant-baseline estimator, but introduces finite-sample variance.
+5. None of the selection or correction methods demonstrated a reliable downstream accuracy advantage after 150 optimizer steps.
+
+**Limitations:** One model, one training seed, a limited training horizon, and LM-head-only offline gradient diagnostics. Bootstrap intervals account for evaluation-question variation, not training-seed variation. All online conditions generated eight responses before selection; therefore no actual generation-time or straggler-latency savings were demonstrated.
+
+**Overall conclusion:** Substantial finite-sample gradient-estimator distortion can coexist with small, statistically unresolved downstream accuracy differences. Correcting selection effects involves an important bias–variance tradeoff, and gradient alignment alone does not guarantee improved policy performance.
