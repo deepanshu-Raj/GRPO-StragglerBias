@@ -1,0 +1,77 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 16829.80it/s]
+[1/40] prompt=0 short_cos=None random_cos=None
+[2/40] prompt=1 short_cos=0.9723660620092444 random_cos=0.992328460935162
+[3/40] prompt=2 short_cos=None random_cos=None
+[4/40] prompt=3 short_cos=0.8851530946645496 random_cos=0.7287855427867105
+[5/40] prompt=4 short_cos=0.9582940171613697 random_cos=0.9582940171613697
+[6/40] prompt=5 short_cos=0.5795825578906668 random_cos=0.9173948482352096
+[7/40] prompt=6 short_cos=None random_cos=None
+[8/40] prompt=7 short_cos=0.8479475578322564 random_cos=0.6233470197278749
+[9/40] prompt=8 short_cos=0.7365747223488133 random_cos=0.6755685005483989
+[10/40] prompt=9 short_cos=0.9125682551794987 random_cos=0.9422020073096978
+[11/40] prompt=10 short_cos=0.7248570675148202 random_cos=0.9176120207437312
+[12/40] prompt=11 short_cos=0.697825649319175 random_cos=0.7919630010854872
+[13/40] prompt=12 short_cos=0.6925657410638003 random_cos=0.9662259611468271
+[14/40] prompt=13 short_cos=0.7334693728899113 random_cos=0.8851814935435193
+[15/40] prompt=14 short_cos=0.8172775747461323 random_cos=0.9437066796657608
+[16/40] prompt=15 short_cos=0.801180799857372 random_cos=0.8351482320718299
+[17/40] prompt=16 short_cos=0.5832892716244978 random_cos=0.9496455114041396
+[18/40] prompt=17 short_cos=0.7069262891788155 random_cos=0.8651665424535263
+[19/40] prompt=18 short_cos=0.44706834128839923 random_cos=0.9748726502234011
+[20/40] prompt=19 short_cos=0.7311567416419532 random_cos=0.9196706464055376
+[21/40] prompt=20 short_cos=0.4980361746612352 random_cos=0.9901430691979515
+[22/40] prompt=21 short_cos=0.9598582683962535 random_cos=0.8601555936550084
+[23/40] prompt=22 short_cos=None random_cos=None
+[24/40] prompt=23 short_cos=None random_cos=None
+[25/40] prompt=24 short_cos=0.7769904625536869 random_cos=0.9629303520952244
+[26/40] prompt=25 short_cos=None random_cos=0.9913002409323871
+[27/40] prompt=26 short_cos=0.6455637616615234 random_cos=0.9377483785213214
+[28/40] prompt=27 short_cos=0.8230174631710577 random_cos=0.904145534391458
+[29/40] prompt=28 short_cos=None random_cos=None
+[30/40] prompt=29 short_cos=None random_cos=None
+[31/40] prompt=30 short_cos=0.8441355422227231 random_cos=0.8536823425636332
+[32/40] prompt=31 short_cos=0.8102209694163748 random_cos=0.9212321399911535
+[33/40] prompt=32 short_cos=0.793448897687435 random_cos=0.9557419512007572
+[34/40] prompt=33 short_cos=0.6924072641360227 random_cos=0.7980884462948553
+[35/40] prompt=34 short_cos=0.8228593128068429 random_cos=0.8504534889638411
+[36/40] prompt=35 short_cos=0.6515338918420087 random_cos=0.8064981453505116
+[37/40] prompt=36 short_cos=0.8295541147088655 random_cos=0.7381953713133659
+[38/40] prompt=37 short_cos=None random_cos=None
+[39/40] prompt=38 short_cos=None random_cos=None
+[40/40] prompt=39 short_cos=None random_cos=None
+GRADIENT SUMMARY: {
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "source": "results/metrics/pilot_qwen2.5-1.5b_t1.0/completions.jsonl",
+  "gradient_parameter_subset": "lm_head.weight",
+  "num_groups": 40,
+  "num_completions": 320,
+  "group_size": 8,
+  "retained": 6,
+  "random_seed": 47,
+  "loss": "Dr. GRPO surrogate derivative at frozen pretrained model (ratio=1)",
+  "denominator": "G=8 times max_completion_length=2048",
+  "retokenized_scored_completions": 248,
+  "retokenized_length_mismatches": 19,
+  "mean_group_shortest_cosine": 0.7577837668784588,
+  "mean_group_random_cosine": 0.8819142729973218,
+  "shortest_vs_full": {
+    "reference_norm": 0.02096760831773281,
+    "candidate_norm": 0.010259391739964485,
+    "cosine": 0.5609057295604486,
+    "relative_error": 0.8309708455206356,
+    "scale_matched_error": 0.827879678785668,
+    "norm_ratio": 0.48929718566365393
+  },
+  "random_vs_full": {
+    "reference_norm": 0.02096760831773281,
+    "candidate_norm": 0.014936018735170364,
+    "cosine": 0.8917809377879679,
+    "relative_error": 0.48675108629502856,
+    "scale_matched_error": 0.45246741208402247,
+    "norm_ratio": 0.712337740615777
+  },
+  "expected_random_mean_gradient_scale_vs_full": 0.7142857142857143,
+  "elapsed_s": 11.4,
+  "caveat": "Finite-sample gradient discrepancy in the lm_head subspace; response text retokenized, not exact sampled token IDs. Does not estimate population gradient bias or full-parameter gradient."
+}

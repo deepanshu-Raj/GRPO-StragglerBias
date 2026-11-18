@@ -1,0 +1,36 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "source": "results/metrics/pilot_qwen2.5-1.5b_t1.0/completions.jsonl",
+  "gradient_parameter_subset": "lm_head.weight",
+  "num_groups": 40,
+  "num_completions": 320,
+  "group_size": 8,
+  "retained": 6,
+  "random_seed": 47,
+  "loss": "Dr. GRPO surrogate derivative at frozen pretrained model (ratio=1)",
+  "denominator": "G=8 times max_completion_length=2048",
+  "retokenized_scored_completions": 248,
+  "retokenized_length_mismatches": 19,
+  "mean_group_shortest_cosine": 0.7577837668784588,
+  "mean_group_random_cosine": 0.8819142729973218,
+  "shortest_vs_full": {
+    "reference_norm": 0.02096760831773281,
+    "candidate_norm": 0.010259391739964485,
+    "cosine": 0.5609057295604486,
+    "relative_error": 0.8309708455206356,
+    "scale_matched_error": 0.827879678785668,
+    "norm_ratio": 0.48929718566365393
+  },
+  "random_vs_full": {
+    "reference_norm": 0.02096760831773281,
+    "candidate_norm": 0.014936018735170364,
+    "cosine": 0.8917809377879679,
+    "relative_error": 0.48675108629502856,
+    "scale_matched_error": 0.45246741208402247,
+    "norm_ratio": 0.712337740615777
+  },
+  "expected_random_mean_gradient_scale_vs_full": 0.7142857142857143,
+  "elapsed_s": 11.4,
+  "caveat": "Finite-sample gradient discrepancy in the lm_head subspace; response text retokenized, not exact sampled token IDs. Does not estimate population gradient bias or full-parameter gradient."
+}
