@@ -1,0 +1,47 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 4447.66it/s]
+evaluated=4/128 correct=3
+evaluated=8/128 correct=5
+evaluated=12/128 correct=7
+evaluated=16/128 correct=9
+evaluated=20/128 correct=12
+evaluated=24/128 correct=16
+evaluated=28/128 correct=17
+evaluated=32/128 correct=19
+evaluated=36/128 correct=20
+evaluated=40/128 correct=21
+evaluated=44/128 correct=24
+evaluated=48/128 correct=26
+evaluated=52/128 correct=30
+evaluated=56/128 correct=34
+evaluated=60/128 correct=37
+evaluated=64/128 correct=38
+evaluated=68/128 correct=40
+evaluated=72/128 correct=42
+evaluated=76/128 correct=46
+evaluated=80/128 correct=49
+evaluated=84/128 correct=53
+evaluated=88/128 correct=56
+evaluated=92/128 correct=58
+evaluated=96/128 correct=60
+evaluated=100/128 correct=62
+evaluated=104/128 correct=65
+evaluated=108/128 correct=68
+evaluated=112/128 correct=70
+evaluated=116/128 correct=72
+evaluated=120/128 correct=74
+evaluated=124/128 correct=78
+evaluated=128/128 correct=81
+EVALUATION SUMMARY: {
+  "source": "checkpoints/occasional_full_group_eps0.5_constant_baseline_qwen2.5-1.5b_t1.0_seed42/checkpoint-150",
+  "model_revision_if_base": null,
+  "dataset": "GSM8K test",
+  "seed": 42,
+  "examples": 128,
+  "decoding": "greedy",
+  "max_new_tokens": 2048,
+  "correct": 81,
+  "accuracy": 0.6328125,
+  "mean_completion_tokens": 136.265625,
+  "runtime_s": 93.42,
+  "peak_cuda_allocated_gb": 3.029
+}

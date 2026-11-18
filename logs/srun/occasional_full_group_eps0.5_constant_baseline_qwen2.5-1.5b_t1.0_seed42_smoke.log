@@ -1,0 +1,21 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 17472.39it/s]
+Map:   0%|          | 0/7473 [00:00<?, ? examples/s]Map:  46%|████▌     | 3405/7473 [00:00<00:00, 33902.12 examples/s]Map: 100%|██████████| 7473/7473 [00:00<00:00, 36067.14 examples/s]Map: 100%|██████████| 7473/7473 [00:00<00:00, 29991.99 examples/s]
+Fixed-baseline occasional-full: b=0.5, eps=0.5, trainable=1,543,714,304/1,543,714,304
+  0%|          | 0/2 [00:00<?, ?it/s]Selection active: fixed_baseline keep=6/8; applied_nonzero=8
+ 50%|█████     | 1/2 [00:09<00:09,  9.15s/it]                                              50%|█████     | 1/2 [00:09<00:09,  9.15s/it]100%|██████████| 2/2 [00:11<00:00,  4.99s/it]                                             100%|██████████| 2/2 [00:11<00:00,  4.99s/it]                                             100%|██████████| 2/2 [00:11<00:00,  4.99s/it]100%|██████████| 2/2 [00:11<00:00,  5.62s/it]
+{'loss': '0.05167', 'grad_norm': '0.3164', 'learning_rate': '1e-06', 'num_tokens': '3265', 'completions/mean_length': '151.1', 'completions/min_length': '91', 'completions/max_length': '307', 'completions/clipped_ratio': '0', 'completions/mean_terminated_length': '151.1', 'completions/min_terminated_length': '91', 'completions/max_terminated_length': '307', 'rewards/reward_fn/mean': '0', 'rewards/reward_fn/std': '0', 'reward': '0', 'reward_std': '0', 'frac_reward_zero_std': '1', 'entropy': '0.8194', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '8.975', 'epoch': '0.0001338'}
+{'loss': '0.007355', 'grad_norm': '0.1719', 'learning_rate': '1e-06', 'num_tokens': '5534', 'completions/mean_length': '69.62', 'completions/min_length': '50', 'completions/max_length': '84', 'completions/clipped_ratio': '0', 'completions/mean_terminated_length': '69.62', 'completions/min_terminated_length': '50', 'completions/max_terminated_length': '84', 'rewards/reward_fn/mean': '0.25', 'rewards/reward_fn/std': '0.4629', 'reward': '0.25', 'reward_std': '0.4629', 'frac_reward_zero_std': '0', 'entropy': '0.6659', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '2.034', 'epoch': '0.0002676'}
+{'train_runtime': '11.23', 'train_samples_per_second': '1.425', 'train_steps_per_second': '0.178', 'train_loss': '0.02951', 'epoch': '0.0002676'}
+TRAIN SUMMARY: {
+  "train_runtime": 11.2308,
+  "train_samples_per_second": 1.425,
+  "train_steps_per_second": 0.178,
+  "total_flos": 0.0,
+  "train_loss": 0.029510498046875,
+  "epoch": 0.00026763013515321824,
+  "cuda_peak_allocated_gb": 12.909,
+  "cuda_peak_reserved_gb": 14.018,
+  "global_step": 2
+}
+Checkpoint directory: checkpoints/occasional_full_group_eps0.5_constant_baseline_qwen2.5-1.5b_t1.0_seed42_smoke
+Metric directory: results/metrics/occasional_full_group_eps0.5_constant_baseline_qwen2.5-1.5b_t1.0_seed42_smoke

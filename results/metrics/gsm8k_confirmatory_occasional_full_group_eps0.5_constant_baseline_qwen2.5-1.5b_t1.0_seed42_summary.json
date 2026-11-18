@@ -1,0 +1,15 @@
+{
+  "source": "checkpoints/occasional_full_group_eps0.5_constant_baseline_qwen2.5-1.5b_t1.0_seed42/checkpoint-150",
+  "model_revision_if_base": null,
+  "dataset": "GSM8K test",
+  "seed": 42,
+  "examples": 1191,
+  "permutation_skip": 128,
+  "decoding": "greedy",
+  "max_new_tokens": 2048,
+  "correct": 730,
+  "accuracy": 0.6129303106633082,
+  "mean_completion_tokens": 133.13266162888328,
+  "runtime_s": 818.34,
+  "peak_cuda_allocated_gb": 3.212
+}
