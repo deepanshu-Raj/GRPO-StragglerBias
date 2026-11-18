@@ -302,9 +302,7 @@ Implement and compare:
 - C2: Random-6 dropping control.
 - C3: Bias-correction method, subject to estimator design.
 
-Deterministic shortest-6 selection excludes some trajectories with
-zero selection probability, so ordinary inverse-probability weighting
-alone cannot generally recover the full-group estimator.
+Deterministic shortest-6 selection assigns zero conditional inclusion probability to discarded responses in a realized group. However, marginal inclusion probabilities across sampled groups can remain positive. Correctly specified inverse-probability weighting can recover a population gradient under positivity and suitable baseline assumptions, although it cannot reconstruct the full-group gradient of an individual realized group.
 
 Subsequent experiments must separately evaluate gradient-estimator
 differences, training outcomes, and computational savings.
@@ -355,5 +353,120 @@ The full-group reference training pipeline was successfully
 validated. These results do not yet establish selection-induced
 gradient bias or downstream performance differences.
 
-Next: shortest-6 selection, random-6 control, and corrections.
+## Shortest-6 vs. Random-6: Training and Gradient Analysis
 
+**Date:** November 18, 2026  
+**Status:** C0/C1/C2 completed; matched-gradient diagnostic completed.
+
+### 1. Experimental Setup
+
+Three independent full-parameter GRPO training runs were performed from the same pinned Qwen2.5-1.5B-Instruct checkpoint.
+
+- **C0:** Full-group GRPO (G=8).
+- **C1:** Shortest-6 (retain six shortest completions).
+- **C2:** Random-6 (uniformly retain six completions).
+- Dataset: GSM8K train; 150 optimizer steps; seed 42.
+- Configuration: Dr. GRPO, temperature 1.0, top-p 0.95, learning rate 1e-6, maximum completion length 2048.
+- Hardware: NVIDIA H100; full-parameter fine-tuning.
+- All conditions generate eight completions per prompt. Dropped completions receive zero advantage while the loss retains the constant G=8 normalization.
+
+Thus, these experiments isolate selection effects; they do not implement actual early-stopped generation or demonstrate computational savings.
+
+### 2. Training and Held-Out Evaluation
+
+| Metric | Full-group | Shortest-6 | Random-6 |
+|---|---:|---:|---:|
+| Training steps | 150 | 150 | 150 |
+| Runtime (s) | 505.05 | 517.11 | 506.62 |
+| Mean reward, all completions | 61.92% | 60.25% | 61.42% |
+| Mean reward, retained | 61.92% | 59.56% | 61.33% |
+| Mean reward, discarded | — | 62.33% | 61.67% |
+| Informative groups | 70.67% | 59.33% | 64.00% |
+| Mean retained length (tokens) | 113.61 | 102.42 | 114.12 |
+| GSM8K correct / 128 | 78 | 77 | **86** |
+| GSM8K accuracy | 60.94% | 60.16% | **67.19%** |
+
+The pretrained checkpoint achieved 79/128 (61.72%) on the same test subset. Evaluation used greedy decoding.
+
+**Observations:**
+
+1. Random-6 achieved 67.19% accuracy, exceeding Full-group by 6.25 percentage points and Shortest-6 by 7.03 percentage points.
+2. Shortest-6 retained the fewest informative groups (59.33%) and preferentially retained shorter completions.
+3. Shortest-6 discarded responses with slightly higher mean correctness than its retained responses in its own training trajectory.
+4. Training runtime was comparable across conditions, consistent with generating all eight responses before applying selection.
+
+These comparisons are exploratory: one training seed and 128 held-out questions are insufficient to establish statistically reliable downstream performance differences. Moreover, policies diverge during training, so differences between independently trained runs cannot be attributed solely to selection.
+
+### 3. Matched-Rollout Selection Analysis
+
+Selection rules were reapplied to the same 150 groups recorded during Full-group training.
+
+| Metric | Full-group | Shortest-6 | Random-6 (expected) |
+|---|---:|---:|---:|
+| Mean selected reward | 61.92% | 61.89% | 61.92% |
+| Informative-group rate | 70.67% | 59.33% | 63.07% |
+| Informative groups | 106 | 89 | ~95 |
+
+The Random-6 informative rate is the exact expectation over uniformly sampled size-six subsets, conditional on each observed group's rewards.
+
+**Findings:**
+
+- Shortest-6 changed mean observed reward by only **−0.03 percentage points**.
+- Nevertheless, it eliminated the nonzero-advantage learning signal from **17 of 106 informative groups**.
+- Random-6 also loses information due to retaining fewer responses. The matched analysis suggests an additional loss under length-based selection, though its magnitude needs uncertainty quantification.
+
+Therefore, mean reward shift alone is an inadequate measure of GRPO gradient distortion.
+
+### 4. Matched-Rollout Gradient Discrepancy
+
+A separate frozen-model diagnostic used the original Qwen2.5-1.5B pilot: 40 prompts × 8 completions (320 responses).
+
+For each group, the Full-group, Shortest-6, and Random-6 policy-gradient estimators were compared using identical saved responses and the same pretrained model.
+
+Gradients were computed in the `lm_head.weight` parameter subspace using the Dr. GRPO surrogate derivative at policy ratio 1.
+
+| Metric vs. Full-group | Shortest-6 | Random-6 (seed 42) |
+|---|---:|---:|
+| Aggregate gradient cosine | **0.5611** | 0.8820 |
+| Relative gradient error | 83.09% | 49.09% |
+| Scale-matched error | 82.78% | 47.13% |
+| Gradient norm ratio | 0.4893 | 0.7447 |
+| Mean defined per-group cosine | 0.7578 | 0.8670 |
+
+**Random-mask sensitivity:** Ten additional Random-6 mask seeds (43–52) produced:
+
+| Statistic | Gradient cosine |
+|---|---:|
+| Mean | **0.914** |
+| Minimum | 0.877 |
+| Maximum | 0.951 |
+| Shortest-6 reference | **0.561** |
+
+Every tested Random-6 mask was more aligned with the Full-group gradient than Shortest-6.
+
+The substantial difference in cosine similarity indicates a change in gradient direction, not merely magnitude. On these fixed rollouts, length-dependent selection introduced substantially greater directional discrepancy than random dropping.
+
+**Limitations:**
+
+- This is finite-sample gradient discrepancy, not an estimate of population gradient bias.
+- Only the LM-head parameter subspace was analyzed.
+- The diagnostic used retokenized saved text rather than original sampled token IDs; 19 length mismatches occurred among 248 scored completions.
+- Only 40 rollout groups were available. Ten random masks reuse these same groups and are not independent rollout datasets.
+- The aggregate cosine comparison is descriptive; no formal confidence interval or hypothesis test was computed.
+
+### 5. Interpretation and Next Steps
+
+The experiments provide converging preliminary evidence that shortest-K selection can remove useful gradient information and substantially change the direction of GRPO updates.
+
+The central result is that **near-zero mean reward shift can coexist with large gradient-estimator discrepancy**.
+
+This motivates testing C3 importance-weighted correction against the Full-group gradient reference, explicitly measuring gradient alignment, relative error, weight variance, and effective sample size.
+
+For correction, distinguish two inclusion probabilities:
+
+- **Conditional on a fixed realized group:** deterministic Shortest-6 assigns inclusion indicators of zero or one.
+- **Marginal over newly sampled groups:** a completion with length \(L\) may have positive inclusion probability \(q(L)\), depending on the response-length distribution and tie-breaking rule.
+
+Horvitz–Thompson weighting can recover a population gradient under correct marginal inclusion probabilities, positivity, and appropriate baseline assumptions. It cannot reconstruct the missing contributions of one fixed realized group exactly. Estimated probabilities, group-dependent baselines, and extreme weights can introduce bias or substantial variance.
+
+**Next milestone:** Evaluate C3 against matched Full-group gradients before integrating correction into additional GRPO training runs.
