@@ -469,6 +469,58 @@ For correction, distinguish two inclusion probabilities:
 
 Horvitz–Thompson weighting can recover a population gradient under correct marginal inclusion probabilities, positivity, and appropriate baseline assumptions. It cannot reconstruct the missing contributions of one fixed realized group exactly. Estimated probabilities, group-dependent baselines, and extreme weights can introduce bias or substantial variance.
 
+## Offline Bias-Correction Diagnostics — November 18, 2026
+
+**Status:** Completed. This section compares methods using matched frozen-model rollouts, not online training or observed runtime improvements.
+
+### Design
+
+- Model: pinned Qwen2.5-1.5B-Instruct, temperature 1.0; 40 pilot prompt groups of 8 completions.
+- The first 20 groups calibrate length-distribution estimates; the last 20 groups (160 completions) are used for matched-gradient evaluation.
+- All comparisons use a **constant baseline of 0.5** and a fixed Dr. GRPO normalization by `G=8`; the reference is the full-group gradient under this same baseline.
+- Gradients are measured only in `lm_head.weight` at the frozen pretrained model; decoded completions were retokenized (11 length mismatches among 160 scored completions).
+- Uncensored pooled importance weighting estimates inclusion probabilities from all eight lengths in the calibration groups. Censored Kaplan–Meier uses only the shortest-six observed lengths and treats the other two as right-censored at the sixth-shortest length.
+- Both length estimators pool across prompts using a group-specific length normalization; neither provides the true prompt-conditional inclusion probability.
+
+### Matched gradient alignment
+
+Numbers below come from the **single censored-vs-uncensored comparison run**, so rows share the same full-group reference and selection masks.
+
+| Method | Gradient cosine ↑ | Relative error ↓ | Scale-matched error ↓ | Norm ratio |
+|---|---:|---:|---:|---:|
+| Shortest-6, unweighted | 0.8374 | 61.07% | 54.66% | 0.5650 |
+| Random-6, unweighted | 0.9238 | 44.21% | 38.29% | 0.7028 |
+| Uncensored pooled HT | 0.8212 | 60.29% | 57.06% | 1.0158 |
+| Censored Kaplan–Meier HT | 0.8450 | 53.63% | 53.48% | 0.8057 |
+
+Diagnostics: uncensored pooled HT had maximum uncapped weight **3.7595**, mean per-group effective sample size **5.747/6**; censored KM HT had maximum uncapped weight **2.3749**, mean ESS **5.857/6**. With a cap of 10, **no weights were capped**, and the capped/uncapped estimates were identical. The inclusion-probability floor (0.001) was never activated for retained responses.
+
+The earlier separate pooled-HT diagnostic gave essentially the same directional result (cosine 0.8213). Censored KM improved alignment slightly over unweighted Shortest-6 (0.8450 versus 0.8374), while uncensored weighting reduced it. Neither method matched Random-6's alignment on these groups. This is a finite-sample result; correct marginal HT weights can be unbiased in expectation even when a single realized estimate is poorly aligned.
+
+### Occasional full-group waiting: sensitivity sweep
+
+With probability `ε`, retain all eight responses; otherwise retain the shortest six. Conditional on a **fixed fully generated group**, the two longest responses are selected with probability `ε` and assigned weight `1/ε`; the six shortest always have weight 1. This yields the fixed-group full-gradient estimator in expectation over wait coins under the constant baseline.
+
+| Wait probability ε | Mean cosine ↑ | Mean relative error ↓ | Exact conditional RMS relative error ↓ | Maximum weight | Expected retained / 8 |
+|---|---:|---:|---:|---:|---:|
+| 0.2 | 0.7442 | 88.41% | 96.23% | 5.0 | 6.4 |
+| 0.5 | 0.8966 | 51.10% | 48.11% | 2.0 | 7.0 |
+| 0.8 | 0.9762 | 23.00% | 24.06% | 1.25 | 7.6 |
+
+Cosines and realized relative errors are means over **10 independent wait-seed realizations**, all on the same 20 evaluation groups. The exact RMS error enumerates the wait-decision variance analytically and does not depend on the sampled wait seeds. Results use independent **per-group** wait coins; a single shared coin across multi-prompt training steps would have different covariance. Greater waiting improves alignment but diminishes possible straggler-dropping savings. No actual generation-time savings were measured because all eight responses were generated in every offline condition.
+
+### Interpretation and artifacts
+
+Selection-induced gradient discrepancies are detectable, but the effectiveness of importance-weight corrections depends on estimated inclusion probabilities and variance. A cap of 10 does not change the observed results here because no weights reach that threshold. These diagnostics are **not** population-bias estimates, full-model gradients, or standard group-mean-baseline GRPO training comparisons.
+
+Reproducibility files:
+- `scripts/compare_pooled_importance_gradients.py`
+- `scripts/compare_censored_length_gradients.py`
+- `scripts/compare_occasional_full_group_gradients.py`
+- `results/metrics/pooled_uncensored_ht_qwen2.5-1.5b_t1.0_seed42_lm_head/`
+- `results/metrics/censored_length_km_qwen2.5-1.5b_t1.0_seed42_lm_head/`
+- `results/metrics/occasional_full_group_eps{0.2,0.5,0.8}_qwen2.5-1.5b_t1.0_seed42_lm_head/`
+
 ## Confirmatory Online Training Evaluation — November 18, 2026
 
 **Status:** Completed.
@@ -518,3 +570,13 @@ The apparent Random-6 advantage observed on the exploratory 128-question subset 
 **Limitations:** One model, one training seed, a limited training horizon, and LM-head-only offline gradient diagnostics. Bootstrap intervals account for evaluation-question variation, not training-seed variation. All online conditions generated eight responses before selection; therefore no actual generation-time or straggler-latency savings were demonstrated.
 
 **Overall conclusion:** Substantial finite-sample gradient-estimator distortion can coexist with small, statistically unresolved downstream accuracy differences. Correcting selection effects involves an important bias–variance tradeoff, and gradient alignment alone does not guarantee improved policy performance.
+
+### Reproducing the confirmatory paired confidence intervals
+
+The paired question-level comparison above is independently reproducible from committed predictions (no GPU):
+
+```bash
+python scripts/analyze_gsm8k_paired_bootstrap.py --check-existing
+```
+
+This reconstructs the same five paired comparisons from `results/metrics/gsm8k_confirmatory_*_completions.jsonl`, aligning rows by `dataset_idx` and using 10,000 paired question-level bootstrap resamples (seed 42, batches of 500). The script verifies the existing committed JSON without overwriting it. Intervals describe variation across test questions for the **fixed trained checkpoints**, not uncertainty across independent training seeds.
