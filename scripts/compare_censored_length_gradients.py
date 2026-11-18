@@ -54,7 +54,7 @@ def parse_args():
     p.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("results/metrics/matched_censored_length_km_qwen2.5-1.5b_t1.0_seed42_lm_head"),
+        default=Path("results/metrics/censored_length_km_qwen2.5-1.5b_t1.0_seed42_lm_head"),
     )
     p.add_argument("--self-test", action="store_true", help="CPU-only invariants test; exit")
     args = p.parse_args()
