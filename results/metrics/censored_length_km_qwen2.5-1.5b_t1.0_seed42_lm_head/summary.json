@@ -1,0 +1,95 @@
+{
+  "source": "results/metrics/pilot_qwen2.5-1.5b_t1.0/completions.jsonl",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "gradient_parameter_subset": "lm_head.weight",
+  "calibration_groups": 20,
+  "evaluation_groups": 20,
+  "group_size": 8,
+  "retained": 6,
+  "random_seed": 42,
+  "common_constant_baseline": 0.5,
+  "cdf_methods": {
+    "pooled_uncensored": "pooled normalized full-length ECDF; full lengths available",
+    "censored_km": "pooled normalized KM; discarded lengths censored at sixth-shortest"
+  },
+  "calibration": "frozen first 20 groups; identical selection masks across methods",
+  "q_floor": 0.001,
+  "weight_cap": 10.0,
+  "q_diagnostics": {
+    "pooled_uncensored": {
+      "q_floor_hits": 0,
+      "max_uncapped_weight": 3.7594875588896874,
+      "mean_fraction_capped": 0.0,
+      "mean_group_ess": 5.747039091826672
+    },
+    "censored_km": {
+      "q_floor_hits": 0,
+      "max_uncapped_weight": 2.374931268900399,
+      "mean_fraction_capped": 0.0,
+      "mean_group_ess": 5.856593273027746
+    }
+  },
+  "retokenized_scored_completions": 160,
+  "retokenized_length_mismatches": 11,
+  "comparisons_vs_full_constant": {
+    "shortest_constant": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.029233794659376144,
+      "cosine": 0.8374016677371459,
+      "relative_error": 0.6107205292016405,
+      "scale_matched_error": 0.546588004690047,
+      "norm_ratio": 0.5649661379006629
+    },
+    "random_constant": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.03636585548520088,
+      "cosine": 0.9238073256715906,
+      "relative_error": 0.4420687463931566,
+      "scale_matched_error": 0.3828577086013859,
+      "norm_ratio": 0.7027988382732255
+    },
+    "pooled_uncensored_ht": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.05256395787000656,
+      "cosine": 0.8212192065205113,
+      "relative_error": 0.6028899116024526,
+      "scale_matched_error": 0.5706128414624244,
+      "norm_ratio": 1.015839941978456
+    },
+    "pooled_uncensored_ht_capped": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.05256395787000656,
+      "cosine": 0.8212192065205113,
+      "relative_error": 0.6028899116024526,
+      "scale_matched_error": 0.5706128414624244,
+      "norm_ratio": 1.015839941978456
+    },
+    "censored_km_ht": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.041691601276397705,
+      "cosine": 0.844965963392417,
+      "relative_error": 0.5362578903097319,
+      "scale_matched_error": 0.5348200825589149,
+      "norm_ratio": 0.8057230759971211
+    },
+    "censored_km_ht_capped": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.041691601276397705,
+      "cosine": 0.844965963392417,
+      "relative_error": 0.5362578903097319,
+      "scale_matched_error": 0.5348200825589149,
+      "norm_ratio": 0.8057230759971211
+    }
+  },
+  "mean_per_group_cosine": {
+    "shortest_constant": 0.7968385965403124,
+    "random_constant": 0.8833984206061579,
+    "pooled_uncensored_ht": 0.7899750123297652,
+    "pooled_uncensored_ht_capped": 0.7899750123297652,
+    "censored_km_ht": 0.7936525905898273,
+    "censored_km_ht_capped": 0.7936525905898273
+  },
+  "elapsed_s": 8.52,
+  "caveat": "Censored-KM q is pooled and estimated, not prompt-conditional oracle q; calibration is held fixed and is not a streaming online evaluation. Finite-sample lm_head gradients with retokenized responses, constant baseline b; not standard group-mean GRPO or full-model bias. Censoring experiment does not measure actual speedup."
+}

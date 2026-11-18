@@ -1,0 +1,2 @@
+{"reward_batch_index": 0, "generation_and_scoring_s": 4.2672, "note": "Entire TRL generate-and-score method, not pure model.generate"}
+{"reward_batch_index": 1, "generation_and_scoring_s": 2.1006, "note": "Entire TRL generate-and-score method, not pure model.generate"}
