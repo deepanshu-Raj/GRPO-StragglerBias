@@ -1,0 +1,21 @@
+{
+  "started_utc": "2026-11-18T06:54:07.971130+00:00",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "git_commit": "44264586993069f8d03effe42a9957a44063e162",
+  "num_generations": 8,
+  "selection_policy": "random",
+  "keep": 6,
+  "advantage_baseline": "retained_mean",
+  "normalization": "constant G=8, dr_grpo",
+  "max_completion_length": 2048,
+  "trainable_params": 1543714304,
+  "total_params": 1543714304,
+  "gpu": "NVIDIA H100 NVL",
+  "steps": 150,
+  "checkpoint_save_enabled": true,
+  "resume_from": null,
+  "learning_rate": 1e-06,
+  "seed": 42,
+  "torch": "2.9.1+cu128"
+}
