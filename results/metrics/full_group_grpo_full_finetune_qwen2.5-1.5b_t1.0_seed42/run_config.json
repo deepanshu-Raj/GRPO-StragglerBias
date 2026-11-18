@@ -1,0 +1,16 @@
+{
+  "started_utc": "2026-11-18T05:53:51.425033+00:00",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "git_commit": "2dfb9e86dba38fb058c7c702dbaecc4ab69c9c1f",
+  "num_generations": 8,
+  "max_completion_length": 2048,
+  "trainable_params": 1543714304,
+  "total_params": 1543714304,
+  "gpu": "NVIDIA H100 NVL",
+  "steps": 150,
+  "resume_from": null,
+  "learning_rate": 1e-06,
+  "seed": 42,
+  "torch": "2.9.1+cu128"
+}

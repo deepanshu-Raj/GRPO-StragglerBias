@@ -1,0 +1,14 @@
+{
+  "source": "Qwen/Qwen2.5-1.5B-Instruct",
+  "model_revision_if_base": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "dataset": "GSM8K test",
+  "seed": 42,
+  "examples": 128,
+  "decoding": "greedy",
+  "max_new_tokens": 2048,
+  "correct": 79,
+  "accuracy": 0.6171875,
+  "mean_completion_tokens": 131.7734375,
+  "runtime_s": 89.63,
+  "peak_cuda_allocated_gb": 3.026
+}
