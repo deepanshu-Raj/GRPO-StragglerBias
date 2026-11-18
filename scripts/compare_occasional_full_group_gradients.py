@@ -26,7 +26,7 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
-from compare_c3_matched_grpo_gradients import load_groups
+from compare_pooled_importance_gradients import load_groups
 from compare_matched_grpo_gradients import PILOT, metrics
 from datasets import load_from_disk
 from huggingface_hub import snapshot_download
@@ -55,7 +55,7 @@ def parse_args():
     p.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("results/metrics/matched_c5_eps0.2_qwen2.5-1.5b_t1.0_seed42_lm_head"),
+        default=Path("results/metrics/occasional_full_group_eps0.2_qwen2.5-1.5b_t1.0_seed42_lm_head"),
     )
     p.add_argument("--self-test", action="store_true")
     a = p.parse_args()
