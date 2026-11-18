@@ -1,0 +1,47 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:  19%|█▊        | 63/338 [00:00<00:00, 587.51it/s]Loading weights:  38%|███▊      | 129/338 [00:00<00:00, 611.70it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 1457.08it/s]
+evaluated=4/128 correct=3
+evaluated=8/128 correct=4
+evaluated=12/128 correct=6
+evaluated=16/128 correct=8
+evaluated=20/128 correct=11
+evaluated=24/128 correct=15
+evaluated=28/128 correct=16
+evaluated=32/128 correct=19
+evaluated=36/128 correct=20
+evaluated=40/128 correct=21
+evaluated=44/128 correct=24
+evaluated=48/128 correct=26
+evaluated=52/128 correct=30
+evaluated=56/128 correct=34
+evaluated=60/128 correct=37
+evaluated=64/128 correct=38
+evaluated=68/128 correct=40
+evaluated=72/128 correct=42
+evaluated=76/128 correct=45
+evaluated=80/128 correct=48
+evaluated=84/128 correct=52
+evaluated=88/128 correct=54
+evaluated=92/128 correct=55
+evaluated=96/128 correct=57
+evaluated=100/128 correct=60
+evaluated=104/128 correct=62
+evaluated=108/128 correct=65
+evaluated=112/128 correct=68
+evaluated=116/128 correct=69
+evaluated=120/128 correct=71
+evaluated=124/128 correct=75
+evaluated=128/128 correct=78
+EVALUATION SUMMARY: {
+  "source": "checkpoints/full_group_grpo_full_finetune_qwen2.5-1.5b_t1.0_seed42/checkpoint-150",
+  "model_revision_if_base": null,
+  "dataset": "GSM8K test",
+  "seed": 42,
+  "examples": 128,
+  "decoding": "greedy",
+  "max_new_tokens": 2048,
+  "correct": 78,
+  "accuracy": 0.609375,
+  "mean_completion_tokens": 136.75,
+  "runtime_s": 94.57,
+  "peak_cuda_allocated_gb": 3.045
+}
