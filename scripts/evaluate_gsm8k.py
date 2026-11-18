@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from datasets import load_from_disk
 from huggingface_hub import snapshot_download
-from train_full_group_grpo_full_finetune import MODEL, REVISION, make_prompt
+from train_grpo_full_finetune import MODEL, REVISION, make_prompt
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from grpo_straggler_bias.rewards import correctness_reward
