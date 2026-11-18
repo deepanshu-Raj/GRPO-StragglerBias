@@ -1,0 +1,176 @@
+C5 HT expectation/variance self-test: PASS
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 16554.08it/s]
+[1/20] prompt=20 waits=4/10
+[2/20] prompt=21 waits=0/10
+[3/20] prompt=22 waits=2/10
+[4/20] prompt=23 waits=0/10
+[5/20] prompt=24 waits=3/10
+[6/20] prompt=25 waits=2/10
+[7/20] prompt=26 waits=0/10
+[8/20] prompt=27 waits=1/10
+[9/20] prompt=28 waits=3/10
+[10/20] prompt=29 waits=3/10
+[11/20] prompt=30 waits=2/10
+[12/20] prompt=31 waits=2/10
+[13/20] prompt=32 waits=4/10
+[14/20] prompt=33 waits=1/10
+[15/20] prompt=34 waits=2/10
+[16/20] prompt=35 waits=2/10
+[17/20] prompt=36 waits=2/10
+[18/20] prompt=37 waits=3/10
+[19/20] prompt=38 waits=2/10
+[20/20] prompt=39 waits=0/10
+C5 GRADIENT SUMMARY: {
+  "source": "results/metrics/pilot_qwen2.5-1.5b_t1.0/completions.jsonl",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "gradient_parameter_subset": "lm_head.weight",
+  "calibration_groups_excluded": 20,
+  "evaluation_groups": 20,
+  "group_size": 8,
+  "retained_when_not_waiting": 6,
+  "epsilon_wait_probability": 0.2,
+  "max_importance_weight": 5.0,
+  "common_constant_baseline": 0.5,
+  "wait_seed_values": [
+    10042,
+    10043,
+    10044,
+    10045,
+    10046,
+    10047,
+    10048,
+    10049,
+    10050,
+    10051
+  ],
+  "wait_group_counts": [
+    3,
+    5,
+    4,
+    3,
+    1,
+    2,
+    6,
+    3,
+    9,
+    2
+  ],
+  "comparisons_vs_full_constant": {
+    "shortest_constant": {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.029236415401101112,
+      "cosine": 0.8374593096714269,
+      "relative_error": 0.6106570547613664,
+      "scale_matched_error": 0.5464996840297871,
+      "norm_ratio": 0.5649888821289699
+    },
+    "random_constant": {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.03636794164776802,
+      "cosine": 0.9237878319251076,
+      "relative_error": 0.4420969338586041,
+      "scale_matched_error": 0.38290474218414844,
+      "norm_ratio": 0.7028044449023048
+    }
+  },
+  "c5_seed_metrics": [
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.04766169562935829,
+      "cosine": 0.6283735264961278,
+      "relative_error": 0.8311490760783364,
+      "scale_matched_error": 0.7779117631189416,
+      "norm_ratio": 0.9210543688262196
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.10096093267202377,
+      "cosine": 0.8408161381233332,
+      "relative_error": 1.2351739787496852,
+      "scale_matched_error": 0.5413208123390083,
+      "norm_ratio": 1.951053291126674
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.04567880183458328,
+      "cosine": 0.6087931294056022,
+      "relative_error": 0.839294480295241,
+      "scale_matched_error": 0.7933290147149125,
+      "norm_ratio": 0.8827352748770958
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.05241520702838898,
+      "cosine": 0.73385519378454,
+      "relative_error": 0.7343916089985632,
+      "scale_matched_error": 0.6793059359047698,
+      "norm_ratio": 1.0129151887892756
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.03289017081260681,
+      "cosine": 0.8353033834963044,
+      "relative_error": 0.5849366266759234,
+      "scale_matched_error": 0.549789284653335,
+      "norm_ratio": 0.6355970999011641
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.059535980224609375,
+      "cosine": 0.7784515625629475,
+      "relative_error": 0.7296919093511507,
+      "scale_matched_error": 0.6277046795614204,
+      "norm_ratio": 1.1505229506448884
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.07271494716405869,
+      "cosine": 0.7144382199606829,
+      "relative_error": 0.9832272426517824,
+      "scale_matched_error": 0.6996985278385334,
+      "norm_ratio": 1.4052043025336594
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.06587910652160645,
+      "cosine": 0.7972231015484368,
+      "relative_error": 0.768698138469084,
+      "scale_matched_error": 0.6036847905633294,
+      "norm_ratio": 1.2731028150563193
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.10034894943237305,
+      "cosine": 0.8443513541261528,
+      "relative_error": 1.2189434231245688,
+      "scale_matched_error": 0.5357898755905454,
+      "norm_ratio": 1.939226816447466
+    },
+    {
+      "reference_norm": 0.05174688622355461,
+      "candidate_norm": 0.061184100806713104,
+      "cosine": 0.6599550942924779,
+      "relative_error": 0.9150843304728812,
+      "scale_matched_error": 0.7513050469133071,
+      "norm_ratio": 1.182372607742778
+    }
+  ],
+  "c5_random_wait_cosine": {
+    "mean": 0.7441560703796606,
+    "min": 0.6087931294056022,
+    "max": 0.8443513541261528
+  },
+  "c5_random_wait_relative_error": {
+    "mean": 0.8840590814867216,
+    "min": 0.5849366266759234,
+    "max": 1.2351739787496852
+  },
+  "exact_conditional_mean_equals_fixed_group_full": true,
+  "exact_conditional_rms_error_over_wait_decisions": 0.04979384129477325,
+  "exact_conditional_rms_relative_error": 0.9622577304392017,
+  "retokenized_scored_completions": 160,
+  "retokenized_length_mismatches": 11,
+  "elapsed_s": 8.88,
+  "caveat": "Independent per-group wait coins: results are not the variance of one shared wait coin per multi-prompt training step. Offline full rollouts already generated, no measured speedup. Fixed baseline 0.5, retokenized responses, lm_head only. Conditional unbiasedness under wait randomization is exact; this is not evidence of reduced realized gradient error or population policy-gradient unbiasedness for GRPO group means."
+}

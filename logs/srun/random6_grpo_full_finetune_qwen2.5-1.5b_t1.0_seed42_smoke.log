@@ -1,0 +1,20 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 16559.69it/s]
+Full-parameter training: 1,543,714,304 of 1,543,714,304 parameters
+  0%|          | 0/2 [00:00<?, ?it/s]Selection active: random keep=6/8; applied_nonzero=0
+ 50%|█████     | 1/2 [00:05<00:05,  5.93s/it]                                              50%|█████     | 1/2 [00:05<00:05,  5.93s/it]100%|██████████| 2/2 [00:08<00:00,  4.23s/it]                                             100%|██████████| 2/2 [00:08<00:00,  4.23s/it]                                             100%|██████████| 2/2 [00:08<00:00,  4.23s/it]100%|██████████| 2/2 [00:08<00:00,  4.49s/it]
+{'loss': '0', 'grad_norm': '0', 'learning_rate': '1e-06', 'num_tokens': '3265', 'completions/mean_length': '151.1', 'completions/min_length': '91', 'completions/max_length': '307', 'completions/clipped_ratio': '0', 'completions/mean_terminated_length': '151.1', 'completions/min_terminated_length': '91', 'completions/max_terminated_length': '307', 'rewards/reward_fn/mean': '0', 'rewards/reward_fn/std': '0', 'reward': '0', 'reward_std': '0', 'frac_reward_zero_std': '1', 'entropy': '0.8194', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '5.843', 'epoch': '0.0001338'}
+{'loss': '-0.002045', 'grad_norm': '0.09229', 'learning_rate': '1e-06', 'num_tokens': '5620', 'completions/mean_length': '80.38', 'completions/min_length': '51', 'completions/max_length': '160', 'completions/clipped_ratio': '0', 'completions/mean_terminated_length': '80.38', 'completions/min_terminated_length': '51', 'completions/max_terminated_length': '160', 'rewards/reward_fn/mean': '0.25', 'rewards/reward_fn/std': '0.4629', 'reward': '0.25', 'reward_std': '0.4629', 'frac_reward_zero_std': '0', 'entropy': '0.6561', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '3.021', 'epoch': '0.0002676'}
+{'train_runtime': '8.981', 'train_samples_per_second': '1.782', 'train_steps_per_second': '0.223', 'train_loss': '-0.001022', 'epoch': '0.0002676'}
+TRAIN SUMMARY: {
+  "train_runtime": 8.9806,
+  "train_samples_per_second": 1.782,
+  "train_steps_per_second": 0.223,
+  "total_flos": 0.0,
+  "train_loss": -0.0010223386343568563,
+  "epoch": 0.00026763013515321824,
+  "cuda_peak_allocated_gb": 12.94,
+  "cuda_peak_reserved_gb": 13.984,
+  "global_step": 2
+}
+Checkpoint directory: checkpoints/random6_grpo_full_finetune_qwen2.5-1.5b_t1.0_seed42_smoke
+Metric directory: results/metrics/random6_grpo_full_finetune_qwen2.5-1.5b_t1.0_seed42_smoke

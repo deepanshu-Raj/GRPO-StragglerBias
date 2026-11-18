@@ -1,0 +1,116 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 15430.14it/s]
+[1/20] prompt=20 short=0.4680795851403997 KM=0.511412742927593
+[2/20] prompt=21 short=0.8599929590353794 KM=0.8471813813014424
+[3/20] prompt=22 short=0.6856463607612574 KM=0.6858274906399862
+[4/20] prompt=23 short=0.7141249260282988 KM=0.6984878187047788
+[5/20] prompt=24 short=0.8724825686048553 KM=0.8599893883931852
+[6/20] prompt=25 short=0.8438666601246811 KM=0.8259212531076254
+[7/20] prompt=26 short=0.753196862014713 KM=0.7489789084330319
+[8/20] prompt=27 short=0.8346674050883517 KM=0.8300355041575265
+[9/20] prompt=28 short=0.8860826612347076 KM=0.8571400205320819
+[10/20] prompt=29 short=0.9342032599833906 KM=0.9293915591625329
+[11/20] prompt=30 short=0.8627996784377961 KM=0.8413424223769272
+[12/20] prompt=31 short=0.800369092768693 KM=0.7914463634527235
+[13/20] prompt=32 short=0.5315392263174599 KM=0.5383661360264449
+[14/20] prompt=33 short=0.78190098178964 KM=0.7783945989498914
+[15/20] prompt=34 short=0.7438702089801149 KM=0.7614475430750369
+[16/20] prompt=35 short=0.8963539625526964 KM=0.8981129135069569
+[17/20] prompt=36 short=0.7420623893226685 KM=0.7474464206444811
+[18/20] prompt=37 short=0.9243821586933694 KM=0.9220791732565998
+[19/20] prompt=38 short=0.8785438722438196 KM=0.8775061027490652
+[20/20] prompt=39 short=0.9226071116839558 KM=0.9225440703986337
+CENSORED LENGTH GRADIENT SUMMARY: {
+  "source": "results/metrics/pilot_qwen2.5-1.5b_t1.0/completions.jsonl",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "gradient_parameter_subset": "lm_head.weight",
+  "calibration_groups": 20,
+  "evaluation_groups": 20,
+  "group_size": 8,
+  "retained": 6,
+  "random_seed": 42,
+  "common_constant_baseline": 0.5,
+  "cdf_methods": {
+    "pooled_uncensored": "pooled normalized full-length ECDF; full lengths available",
+    "censored_km": "pooled normalized KM; discarded lengths censored at sixth-shortest"
+  },
+  "calibration": "frozen first 20 groups; identical selection masks across methods",
+  "q_floor": 0.001,
+  "weight_cap": 10.0,
+  "q_diagnostics": {
+    "pooled_uncensored": {
+      "q_floor_hits": 0,
+      "max_uncapped_weight": 3.7594875588896874,
+      "mean_fraction_capped": 0.0,
+      "mean_group_ess": 5.747039091826672
+    },
+    "censored_km": {
+      "q_floor_hits": 0,
+      "max_uncapped_weight": 2.374931268900399,
+      "mean_fraction_capped": 0.0,
+      "mean_group_ess": 5.856593273027746
+    }
+  },
+  "retokenized_scored_completions": 160,
+  "retokenized_length_mismatches": 11,
+  "comparisons_vs_full_constant": {
+    "shortest_constant": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.029233794659376144,
+      "cosine": 0.8374016677371459,
+      "relative_error": 0.6107205292016405,
+      "scale_matched_error": 0.546588004690047,
+      "norm_ratio": 0.5649661379006629
+    },
+    "random_constant": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.03636585548520088,
+      "cosine": 0.9238073256715906,
+      "relative_error": 0.4420687463931566,
+      "scale_matched_error": 0.3828577086013859,
+      "norm_ratio": 0.7027988382732255
+    },
+    "pooled_uncensored_ht": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.05256395787000656,
+      "cosine": 0.8212192065205113,
+      "relative_error": 0.6028899116024526,
+      "scale_matched_error": 0.5706128414624244,
+      "norm_ratio": 1.015839941978456
+    },
+    "pooled_uncensored_ht_capped": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.05256395787000656,
+      "cosine": 0.8212192065205113,
+      "relative_error": 0.6028899116024526,
+      "scale_matched_error": 0.5706128414624244,
+      "norm_ratio": 1.015839941978456
+    },
+    "censored_km_ht": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.041691601276397705,
+      "cosine": 0.844965963392417,
+      "relative_error": 0.5362578903097319,
+      "scale_matched_error": 0.5348200825589149,
+      "norm_ratio": 0.8057230759971211
+    },
+    "censored_km_ht_capped": {
+      "reference_norm": 0.051744330674409866,
+      "candidate_norm": 0.041691601276397705,
+      "cosine": 0.844965963392417,
+      "relative_error": 0.5362578903097319,
+      "scale_matched_error": 0.5348200825589149,
+      "norm_ratio": 0.8057230759971211
+    }
+  },
+  "mean_per_group_cosine": {
+    "shortest_constant": 0.7968385965403124,
+    "random_constant": 0.8833984206061579,
+    "pooled_uncensored_ht": 0.7899750123297652,
+    "pooled_uncensored_ht_capped": 0.7899750123297652,
+    "censored_km_ht": 0.7936525905898273,
+    "censored_km_ht_capped": 0.7936525905898273
+  },
+  "elapsed_s": 8.52,
+  "caveat": "Censored-KM q is pooled and estimated, not prompt-conditional oracle q; calibration is held fixed and is not a streaming online evaluation. Finite-sample lm_head gradients with retokenized responses, constant baseline b; not standard group-mean GRPO or full-model bias. Censoring experiment does not measure actual speedup."
+}

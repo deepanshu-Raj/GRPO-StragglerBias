@@ -1,0 +1,84 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:  31%|███       | 104/338 [00:00<00:00, 960.23it/s]Loading weights:  59%|█████▉    | 201/338 [00:00<00:00, 734.95it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 1269.51it/s]
+[1/20] prompt=20 short_cos=0.4679861791548555 c3_cos=0.5099378143052206
+[2/20] prompt=21 short_cos=0.8597939009715284 c3_cos=0.8451693255636631
+[3/20] prompt=22 short_cos=0.6856795357238813 c3_cos=0.685859789476005
+[4/20] prompt=23 short_cos=0.7141152800882246 c3_cos=0.6820975415883991
+[5/20] prompt=24 short_cos=0.8723705279523823 c3_cos=0.8607617760853281
+[6/20] prompt=25 short_cos=0.8437414625854 c3_cos=0.8077491071126174
+[7/20] prompt=26 short_cos=0.7533337542885281 c3_cos=0.7489020173812708
+[8/20] prompt=27 short_cos=0.8346721475447592 c3_cos=0.8297341823703297
+[9/20] prompt=28 short_cos=0.886061691090068 c3_cos=0.8184740803122027
+[10/20] prompt=29 short_cos=0.9342213270147217 c3_cos=0.9297343672777798
+[11/20] prompt=30 short_cos=0.8626616931260063 c3_cos=0.843905598687164
+[12/20] prompt=31 short_cos=0.8003960932670756 c3_cos=0.7908822111284225
+[13/20] prompt=32 short_cos=0.5316575412305192 c3_cos=0.5387399876046702
+[14/20] prompt=33 short_cos=0.7819002329303576 c3_cos=0.7781390152872385
+[15/20] prompt=34 short_cos=0.7438617617808696 c3_cos=0.7616397569953474
+[16/20] prompt=35 short_cos=0.896272926834452 c3_cos=0.8979731355187559
+[17/20] prompt=36 short_cos=0.7420040388291641 c3_cos=0.7473124435548922
+[18/20] prompt=37 short_cos=0.9243542675100913 c3_cos=0.9220986202995176
+[19/20] prompt=38 short_cos=0.8785444826279383 c3_cos=0.8774105488329239
+[20/20] prompt=39 short_cos=0.9224608917570652 c3_cos=0.9222940293932484
+C3 GRADIENT SUMMARY: {
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "source": "results/metrics/pilot_qwen2.5-1.5b_t1.0/completions.jsonl",
+  "gradient_parameter_subset": "lm_head.weight",
+  "calibration_groups": 20,
+  "evaluation_groups": 20,
+  "group_size": 8,
+  "retained": 6,
+  "random_seed": 42,
+  "common_constant_baseline": 0.5,
+  "cdf_estimator": "pooled_uncensored_length_ecdf_normalized_by_third_shortest",
+  "cdf_calibration": "fixed from first groups, all eight lengths observed",
+  "q_floor": 0.001,
+  "q_floor_hits_at_kept_positions": 0,
+  "fraction_weights_capped": 0.0,
+  "max_weight_uncapped": 3.7594875588896874,
+  "mean_group_ess_uncapped": 5.747039091826672,
+  "retokenized_scored_completions": 160,
+  "retokenized_length_mismatches": 11,
+  "comparisons_vs_full_constant": {
+    "shortest_constant": {
+      "reference_norm": 0.05174955725669861,
+      "candidate_norm": 0.029236234724521637,
+      "cosine": 0.8374531919694372,
+      "relative_error": 0.6106772846945235,
+      "scale_matched_error": 0.5465090587174204,
+      "norm_ratio": 0.5649562290842056
+    },
+    "random_constant": {
+      "reference_norm": 0.05174955725669861,
+      "candidate_norm": 0.036370228976011276,
+      "cosine": 0.923809101941063,
+      "relative_error": 0.44205915752407116,
+      "scale_matched_error": 0.3828534225664524,
+      "norm_ratio": 0.7028123698836749
+    },
+    "c3_ht": {
+      "reference_norm": 0.05174955725669861,
+      "candidate_norm": 0.05256632715463638,
+      "cosine": 0.821259052417374,
+      "relative_error": 0.6028044333717143,
+      "scale_matched_error": 0.5705554914489186,
+      "norm_ratio": 1.0157831282282526
+    },
+    "c3_ht_cap10": {
+      "reference_norm": 0.05174955725669861,
+      "candidate_norm": 0.05256632715463638,
+      "cosine": 0.821259052417374,
+      "relative_error": 0.6028044333717143,
+      "scale_matched_error": 0.5705554914489186,
+      "norm_ratio": 1.0157831282282526
+    }
+  },
+  "mean_per_group_cosine": {
+    "shortest_constant": 0.7968044868153944,
+    "random_constant": 0.8833887028430174,
+    "c3_ht": 0.7899407674387499,
+    "c3_ht_cap10": 0.7899407674387499
+  },
+  "elapsed_s": 8.74,
+  "caveat": "Exploratory finite-sample output-head gradients, not population bias. Pooled normalized q is estimated, not prompt-conditional oracle q. Fixed b makes estimands comparable; this is NOT standard GRPO group-mean training. Retokenized text, not original sampled IDs."
+}
