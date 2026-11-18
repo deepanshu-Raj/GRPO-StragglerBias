@@ -26,6 +26,7 @@ def main():
     )
     parser.add_argument("--output-prefix", type=Path, required=True)
     parser.add_argument("--examples", type=int, default=128)
+    parser.add_argument("--skip", type=int, default=0)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-new-tokens", type=int, default=2048)
@@ -68,9 +69,10 @@ def main():
     )
 
     test = load_from_disk("data/gsm8k_main")["test"]
-    if args.examples > len(test):
-        parser.error("--examples exceeds GSM8K test size")
-    indices = np.random.default_rng(args.seed).permutation(len(test))[: args.examples]
+    if args.skip < 0 or args.skip + args.examples > len(test):
+        parser.error("skip + examples exceeds GSM8K test bounds")
+    permutation = np.random.default_rng(args.seed).permutation(len(test))
+    indices = permutation[args.skip:args.skip + args.examples]
     correct_count = 0
     all_lengths = []
     torch.cuda.reset_peak_memory_stats()
@@ -138,6 +140,7 @@ def main():
         "dataset": "GSM8K test",
         "seed": args.seed,
         "examples": int(args.examples),
+        "permutation_skip": args.skip,
         "decoding": "greedy",
         "max_new_tokens": args.max_new_tokens,
         "correct": correct_count,
