@@ -75,8 +75,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--sketch-seed", type=int, default=11)
     p.add_argument("--token-chunk", type=int, default=64)
     p.add_argument("--device", default=None)
+    p.add_argument("--score-dtype", default="auto", choices=["auto", "fp16", "bf16", "fp32"])
     p.add_argument("--out", type=Path, required=True)
     return p.parse_args()
+
+
+def set_dtype(model, dtype: torch.dtype) -> None:
+    """Convert parameters in place, one tensor at a time (no second full copy in memory)."""
+    for prm in model.parameters():
+        if prm.dtype != dtype:
+            prm.data = prm.data.to(dtype)
+    # buffers (e.g. RoPE inv_freq, kept in float32 by transformers) are left untouched
 
 
 def pick_device(name: str | None) -> torch.device:
@@ -123,6 +132,8 @@ def sketch_scores(
     """
     out = model.model(input_ids=seq[None, : prompt_len + n_tok])
     h = out.last_hidden_state[0, prompt_len - 1 : prompt_len + n_tok - 1]  # predicts y_t
+    if not torch.isfinite(h).all():
+        raise FloatingPointError("non-finite hidden states while scoring")
     y = seq[prompt_len : prompt_len + n_tok].cpu()
     acc = torch.zeros(R2T.shape[1], R1T.shape[1], dtype=torch.float32)
     for a in range(0, n_tok, token_chunk):
@@ -141,11 +152,19 @@ def main() -> None:
     if revision is None:
         raise SystemExit(f"no pinned revision for {args.model}")
     device = pick_device(args.device)
-    dtype = (
-        torch.bfloat16
-        if device.type == "cuda"
-        else (torch.float16 if device.type == "mps" else torch.float32)
-    )
+    # Generation in bf16 (Qwen2.5 overflows in fp16: inf/nan sampling probabilities on MPS).
+    # Scoring in fp16 on MPS: bf16 hidden states were 11% off fp32 and the sketch 30-40% off,
+    # while fp16 scoring matched CPU fp32 autograd to <1%. The checkpoint is bf16, so the
+    # in-place bf16 <-> fp16 round trip is exact. On CUDA/CPU, score in the generation dtype
+    # unless --score-dtype is given.
+    gen_dtype = torch.float32 if device.type == "cpu" else torch.bfloat16
+    score_dtype = {
+        "auto": torch.float16 if device.type == "mps" else gen_dtype,
+        "fp16": torch.float16,
+        "bf16": torch.bfloat16,
+        "fp32": torch.float32,
+    }[args.score_dtype]
+    dtype = gen_dtype
     args.out.mkdir(parents=True, exist_ok=True)
 
     tok = AutoTokenizer.from_pretrained(args.model, revision=revision)
@@ -172,7 +191,6 @@ def main() -> None:
         "model": args.model,
         "revision": revision,
         "device": str(device),
-        "dtype": str(dtype),
         "prompts": args.prompts,
         "samples": args.samples,
         "temperature": args.temperature,
@@ -193,6 +211,8 @@ def main() -> None:
         "platform": platform.platform(),
         "dataset_indices": order.tolist(),
         "sketch_projection_device": "cpu float32",
+        "generation_dtype": str(gen_dtype),
+        "score_dtype": str(score_dtype),
     }
     if meta_path.exists():
         old = json.loads(meta_path.read_text())
@@ -233,6 +253,7 @@ def main() -> None:
         if rp.exists():  # generated earlier; only (re)score
             rows = [json.loads(x) for x in rp.read_text().splitlines()]
         else:
+            set_dtype(model, gen_dtype)
             torch.manual_seed(args.sample_seed * 100_003 + pi_)
             rows = []
             for c0 in range(0, args.samples, args.chunk):
@@ -270,13 +291,17 @@ def main() -> None:
                     )
             rp.with_suffix(".tmp").write_text("".join(json.dumps(r) + "\n" for r in rows))
             rp.with_suffix(".tmp").rename(rp)
+        set_dtype(model, score_dtype)
         sketches = []
         for r in rows:  # score the exact sampled ids (+ EOS if generated, as in TRL)
             comp = r["completion_ids"] + ([r["eos_id"]] if r["finished_eos"] else [])
             seq = torch.cat([ids[0], torch.tensor(comp, device=device, dtype=ids.dtype)])
-            sketches.append(
-                sketch_scores(model, seq, P, len(comp), R1T, R2T, args.token_chunk).cpu().numpy()
-            )
+            try:
+                sk = sketch_scores(model, seq, P, len(comp), R1T, R2T, args.token_chunk)
+                sketches.append(sk.cpu().numpy())
+            except FloatingPointError:  # recorded as NaN; analyze_panel drops such prompts
+                print(f"non-finite score: prompt {pi_} response {r['completion_idx']}", flush=True)
+                sketches.append(np.full(args.d1 * args.d2, np.nan, dtype=np.float32))
         if device.type == "mps":
             torch.mps.empty_cache()
         tmp = args.out / f"sketch_{pi_}.tmp.npy"

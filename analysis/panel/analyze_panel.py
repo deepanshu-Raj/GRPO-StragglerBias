@@ -58,6 +58,9 @@ def load_panel(d: Path):
         i = int(sk.stem.split("_")[1])
         rows = [json.loads(x) for x in (d / f"responses_{i}.jsonl").read_text().splitlines()]
         S = np.load(sk).astype(np.float64)
+        if not np.isfinite(S).all():
+            print(f"dropping prompt {i}: non-finite score sketch")
+            continue
         if len(rows) != S.shape[0]:
             raise ValueError(f"prompt {i}: {len(rows)} rows vs {S.shape[0]} sketches")
         prompts.append(
