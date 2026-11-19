@@ -31,7 +31,10 @@ Local (Apple MPS). On an 8 GB M1 under memory pressure the first 16 prompts took
     --max-new-tokens 1024 --out data/panel/qwen1.5b_p64_s32
 ```
 
-RCC (L40S, full 128 × 64, `--account=cmsc35428`): `sbatch slurm/gradient_panel.sbatch`.
+Cronus (L40S, full 128 × 64, 2048-token cap; same `.venv` as EXP.md):
+`mkdir -p logs/sbatch && sbatch slurm/gradient_panel.sbatch`. The L40S runtime has not been
+measured; the job is resumable, so resubmit if it hits the 6 h limit. On CUDA the score is
+computed in fp32 by default.
 
 Both runs are resumable. The sketches go to `data/` (gitignored, about 33 KB per response),
 so commit only the summary.
