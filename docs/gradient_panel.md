@@ -60,8 +60,9 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
   weights to fp16 in place (an exact round trip for these checkpoints).
 * Even in bf16, `torch.multinomial` sporadically sees inf/nan probabilities. The script
   re-draws that chunk with a new, logged seed (`generation_attempt` in each response row), up
-  to 10 times per chunk. In the local run this happened 8 times in the first 16 prompts and
-  twice exhausted the original 3-try limit, which crashed the process (it resumes cleanly).
+  to 10 times per chunk. In the local run (before re-drawing existed) one NaN crashed the
+  process at prompt 5; after it was added, 8 re-draws occurred in prompts 5–16, and prompt 13
+  failed three times in a row, exhausting the original 3-try limit (the run resumes cleanly).
   Re-drawing conditions on "no NaN occurred", which is a slight deviation from pure sampling;
   the analysis treats the saved responses as the population, so the estimand is unaffected.
 
