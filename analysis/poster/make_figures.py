@@ -16,12 +16,15 @@ its numbers are tabulated in the source markdown files).
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+
+logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)  # font fallback chatter
 
 ROOT = Path(__file__).resolve().parents[2]
 METRICS = ROOT / "results" / "metrics"
@@ -374,14 +377,20 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
         fontsize=8,
         va="center",
     )
+    floor = R["C3* exact q, b=0.5"]["rel_bias"]  # exact-q HT: bias 0 by construction
+    ax.axhline(floor, color=MUTED, lw=1, ls=(0, (4, 3)), zorder=0)
+    ax.text(
+        1.1, floor * 0.8, f"Monte Carlo floor ({floor:.2f})", color=MUTED, fontsize=7.5, va="top"
+    )
     for label, key, color in series:
         v = R[key]
-        y = np.sqrt(v["rel_bias"] ** 2 + v["var1"] / N)
+        b = 0.0 if key == "C3* exact q, b=0.5" else v["rel_bias"]
+        y = np.sqrt(b**2 + v["var1"] / N)
         ax.plot(N, y, color=color, label=label)
         ax.text(
             N[-1] * 1.05,
             y[-1],
-            f"{label.split(' (')[0]}  bias {v['rel_bias']:.2f}",
+            f"{label.split(' (')[0]}  bias {'0 (exact)' if b == 0 else f'{b:.2f}'}",
             color=INK2,
             fontsize=7.5,
             va="center",
@@ -408,8 +417,39 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
         f"{s['prompts']} prompts × {s['samples_per_prompt'][0]} responses, frozen "
         "Qwen2.5-1.5B, LM-head score; RMSE = sqrt(bias² + var/N)",
     )
-    ax.legend(loc="lower left", fontsize=7.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=7.5)
     return _save(fig, "fig8_panel_rmse_vs_groups.png")
+
+
+def fig_panel_eq2(panel_dir: Path) -> str | None:
+    f = panel_dir / "summary.json"
+    if not f.exists() or "exact_eq2_shortest_k" not in _load(f):
+        return None
+    s = _load(f)
+    e5 = s["exact_eq2_shortest_k"]["b=0.5"]  # with b = 0 the bias is the first bar alone
+    rows = [
+        ("reward–length term", e5, "reward_length_term_rel"),
+        ("baseline term (b = 0.5)", e5, "baseline_term_rel"),
+        ("Eq. 2 bias, b = 0.5", e5, "eq2_bias_rel"),
+    ]
+    fig, ax = plt.subplots(figsize=(6.2, 2.4))
+    for i, (_lab, d, k) in enumerate(rows):
+        v, (lo, hi) = d[k], d[k + "_ci95"]
+        y = len(rows) - 1 - i
+        ax.barh(y, v, height=0.5, color=BLUE if i < 2 else ORANGE, zorder=2)
+        ax.plot([lo, hi], [y, y], color=INK, lw=1.2, zorder=3)
+        ax.text(hi + 0.04, y, f"{v:.2f}", va="center", fontsize=8.5, color=INK2)
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]])
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("norm relative to the true gradient ‖g‖ (95% CI over prompts)")
+    ax.set_title("Shortest-6: the baseline term dominates Eq. 2")
+    _subtitle(
+        ax,
+        f"closed form, exact q; {s['prompts']} prompts × {s['samples_per_prompt'][0]} "
+        f"responses; cos(baseline term, g) = {e5['cos_baseline_term_g']:.2f}; with b = 0 the "
+        "bias is the first bar",
+    )
+    return _save(fig, "fig10_panel_eq2_terms.png")
 
 
 def fig_simulated_wait() -> str | None:
@@ -490,8 +530,17 @@ CAPTIONS = {
     "fig8_panel_rmse_vs_groups.png": (
         "Gradient panel (frozen model, many samples per prompt). Relative RMSE of each rule as "
         "a function of the number of averaged groups N, from its measured bias and per-group "
-        "variance. Biased rules level off at their bias; unbiased rules keep improving. "
-        "Source: `analysis/panel/PANEL_RESULTS_*.md`."
+        "variance. Biased rules level off at their bias; unbiased rules keep improving. Exact-q "
+        "HT is drawn with its true bias of 0; the dashed line is the Monte Carlo floor of the "
+        "resampling, below which measured biases are not resolved. Source: "
+        "`analysis/panel/PANEL_RESULTS_*.md`."
+    ),
+    "fig10_panel_eq2_terms.png": (
+        "Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep "
+        "probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term "
+        "−b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term "
+        "dominates and points away from g. Frozen model, LM-head score only. Source: "
+        "`analysis/panel/PANEL_RESULTS_*.md`."
     ),
     "fig9_simulated_wait_savings.png": (
         "SIMULATED, not measured. Decode iterations saved per step by keeping the 6 shortest of "
@@ -525,9 +574,10 @@ def main() -> None:
             made.append(extra)
     panels = sorted((ROOT / "results" / "metrics").glob("gradient_panel_*"))
     if panels:
-        f8 = fig_panel_rmse(panels[-1])
-        if f8:
-            made.append(f8)
+        for fn in (fig_panel_rmse, fig_panel_eq2):
+            out = fn(panels[-1])
+            if out:
+                made.append(out)
     md = [
         "# Figures",
         "",
