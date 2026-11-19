@@ -1,0 +1,309 @@
+"""Bias and variance of every selection/weighting rule on a real gradient panel.
+
+[Aniket] Input: a panel from analysis/panel/generate_panel.py (X prompts x S responses with
+sketched LM-head scores). Output: results/metrics/gradient_panel_<name>/summary.json and
+analysis/panel/PANEL_RESULTS_<name>.md.
+
+Estimand. For prompt x, treat its S sampled responses as the population: groups of G=8 are
+drawn WITH replacement from them, so the population is exactly known and the tie-aware keep
+probability computed from the S lengths is exact ("oracle q"). Scores are centred within each
+prompt (E_x[s] = 0, as for a true score), so the per-prompt target is
+g_x = mean_j (r_j - b) s_j = Cov_x(r, s) for any constant b, and g = mean_x g_x.
+
+For every rule, E_x[estimate] is computed in coefficient form,
+E_x[(1/G) sum_i wa_i s_i] = sum_j c_j s_j with c_j accumulated over R resampled groups, and the
+per-group second moment uses each prompt's Gram matrix. Reported per rule:
+  rel_bias    ||mean_x E_x[est] - g|| / ||g||, with a 95% bootstrap CI over prompts
+  cosine      cos(mean_x E_x[est], g)
+  scale_err   min_c ||c * mean E[est] - g|| / ||g||   (removes pure rescaling)
+  var1        per-group tr Var / ||g||^2 (over random prompt and random group)
+  rmse_N      sqrt(||bias||^2 + var1 ||g||^2 / N) / ||g||  for N averaged groups
+C4 (online KM) rules use the first 1000 resampled rounds (the KM stream is sequential).
+Monte Carlo error from finite R is reported for the exact-q HT rule, whose bias is 0 by
+construction (a built-in check). All numbers live in the sketch space (Kronecker JL
+projection of the LM-head score), which preserves inner products in expectation.
+
+    .venv/bin/python analysis/panel/analyze_panel.py data/panel/qwen1.5b_p64_s32
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from grpo_straggler_bias.censored import PooledLengthEstimator
+from grpo_straggler_bias.keep_prob import (
+    eps_wait_incl_prob,
+    group_ecdf_keep_prob,
+    keep_prob_from_pmf,
+    random_k_mask,
+    shortest_k_mask,
+)
+from grpo_straggler_bias.weights import weighted_advantages
+
+ROOT = Path(__file__).resolve().parents[2]
+G, K, B_CONST, CAP = 8, 6, 0.5, 10.0
+NS = (1, 20, 150, 4800)  # 1 group; 20 groups; one run here (150); proposal scale (32 x 150)
+
+
+def load_panel(d: Path):
+    prompts = []
+    for sk in sorted(d.glob("sketch_*.npy"), key=lambda p: int(p.stem.split("_")[1])):
+        if ".tmp" in sk.name:
+            continue
+        i = int(sk.stem.split("_")[1])
+        rows = [json.loads(x) for x in (d / f"responses_{i}.jsonl").read_text().splitlines()]
+        S = np.load(sk).astype(np.float64)
+        if len(rows) != S.shape[0]:
+            raise ValueError(f"prompt {i}: {len(rows)} rows vs {S.shape[0]} sketches")
+        prompts.append(
+            {
+                "idx": i,
+                "L": np.array([r["length"] for r in rows], dtype=float),
+                "r": np.array([r["reward"] for r in rows], dtype=float),
+                "S": S - S.mean(0, keepdims=True),  # centred scores
+                "finished": np.array([r["finished_eos"] for r in rows]),
+            }
+        )
+    return prompts
+
+
+def rules(eps_list=(0.2, 0.5)):
+    """name -> (selection, weighting, baseline kind, constant, cap, extra)."""
+    out = {
+        "C0 full, group mean": ("full", None, "kept_mean", 0.0, None),
+        "C0 full, RLOO": ("full", None, "weighted_loo", 0.0, None),
+        "C0 full, b=0.5": ("full", None, "constant", B_CONST, None),
+        "C1 shortest-6, kept mean": ("short", None, "kept_mean", 0.0, None),
+        "C1 shortest-6, b=0.5": ("short", None, "constant", B_CONST, None),
+        "C2 random-6, kept mean": ("random", None, "kept_mean", 0.0, None),
+        "C2 random-6, b=0.5": ("random", None, "constant", B_CONST, None),
+        "C3* exact q, b=0.5": ("short", "oracle", "constant", B_CONST, None),
+        "C3* exact q, weighted LOO": ("short", "oracle", "weighted_loo", 0.0, None),
+        "C3* exact q, HT-LOO": ("short", "oracle", "ht_loo", 0.0, None),
+        "C3 group ECDF, weighted LOO": ("short", "group_ecdf", "weighted_loo", 0.0, None),
+        "C3 group ECDF, b=0.5": ("short", "group_ecdf", "constant", B_CONST, None),
+        "C4* exact q, cap 10, b=0.5": ("short", "oracle", "constant", B_CONST, CAP),
+        "C4 KM (window 20 groups), cap 10, b=0.5": ("short", "km20", "constant", B_CONST, CAP),
+        "C4 KM (window 160 groups), cap 10, b=0.5": ("short", "km160", "constant", B_CONST, CAP),
+    }
+    for e in eps_list:
+        out[f"C5 ε={e:g}, marginal π (exact q), b=0.5"] = (
+            "eps",
+            f"pi{e}",
+            "constant",
+            B_CONST,
+            None,
+        )
+        out[f"C5 ε={e:g}, group-conditional, b=0.5"] = (
+            "eps",
+            f"cond{e}",
+            "constant",
+            B_CONST,
+            None,
+        )
+    return out
+
+
+def group_draws(prompts, R, seed):
+    rng = np.random.default_rng(seed)
+    return [rng.integers(0, len(p["L"]), size=(R, G)) for p in prompts]
+
+
+def km_q(prompts, draws, window, seed):
+    """Online C4: stream (round, prompt-in-random-order); q_hat from the previous `window`
+    groups of OTHER draws, exactly as PooledLengthEstimator does in training."""
+    R = draws[0].shape[0]
+    rng = np.random.default_rng(seed)
+    est = PooledLengthEstimator(G, K, censored=True, window=window)
+    gen = torch.Generator().manual_seed(seed)
+    q_out = [np.zeros((R, G)) for _ in prompts]
+    masks = [np.zeros((R, G), dtype=bool) for _ in prompts]
+    for r in range(R):
+        for x in rng.permutation(len(prompts)):
+            L = torch.tensor(prompts[x]["L"][draws[x][r]][None])
+            m = shortest_k_mask(L, K, gen)
+            q_out[x][r] = est.step(L, m)[0].nan_to_num(1.0).numpy()
+            masks[x][r] = m[0].numpy()
+    return q_out, masks
+
+
+def coefficients(p, idx, rule, rng_t, km=None):
+    """Per-sample coefficients c [S] for E_x[est], and per-group weighted advantages [R, G]."""
+    sel, wt, base, const, cap = rule
+    L = torch.tensor(p["L"][idx])
+    r = torch.tensor(p["r"][idx])
+    R = L.shape[0]
+    if sel == "full":
+        mask = torch.ones(R, G, dtype=torch.bool)
+    elif sel == "random":
+        mask = random_k_mask(R, G, K, rng_t)
+    elif sel == "short" and wt in ("km20", "km160"):
+        mask = torch.tensor(km[wt][1])
+    else:
+        mask = shortest_k_mask(L, K, rng_t)
+    support, counts = np.unique(p["L"], return_counts=True)
+    q_exact = keep_prob_from_pmf(
+        L, torch.tensor(support), torch.tensor(counts / counts.sum()), G, K
+    )
+    pi = None
+    if wt == "oracle":
+        pi = q_exact
+    elif wt == "group_ecdf":
+        pi = group_ecdf_keep_prob(L, K)
+    elif wt in ("km20", "km160"):
+        pi = torch.tensor(km[wt][0]).clamp(min=1e-3)
+    elif sel == "eps":
+        eps = float(wt[4:] if wt.startswith("cond") else wt[2:])
+        short = shortest_k_mask(L, K, rng_t)
+        wait = (torch.rand(R, 1, generator=rng_t, dtype=torch.float64) < eps).expand(R, G)
+        mask = short | wait
+        if wt.startswith("pi"):
+            pi = eps_wait_incl_prob(q_exact, eps)
+        else:  # group-conditional: realized dropped responses get 1/eps when the step waited
+            pi = torch.where(short, torch.ones_like(L), torch.full_like(L, eps))
+    out = weighted_advantages(r, mask, pi, baseline=base, cap=cap, constant=const)
+    wa = out.weighted_advantage.numpy() / G  # per-group estimate = sum_i wa_i s_i
+    c = np.zeros(len(p["L"]))
+    np.add.at(c, idx, wa)
+    return c / R, wa
+
+
+def analyse(prompts, R, seed, n_boot=2000, only=None, r_km=1000):
+    draws = group_draws(prompts, R, seed)
+    selected = {k: v for k, v in rules().items() if only is None or k in only}
+    km = {}
+    if any(v[1] in ("km20", "km160") for v in selected.values()):
+        km_draws = [d[:r_km] for d in draws]
+        for name, w in (("km20", 20), ("km160", 160)):
+            km[name] = km_q(prompts, km_draws, w, seed + w)
+    targets = np.stack([(p["r"][:, None] * p["S"]).mean(0) for p in prompts])  # g_x
+    g = targets.mean(0)
+    gg = g @ g
+    res = {}
+    for name, rule in selected.items():
+        rng_t = torch.Generator().manual_seed(seed + 99)
+        means, second = [], []
+        for x, p in enumerate(prompts):
+            kmx = {k: (v[0][x], v[1][x]) for k, v in km.items()}
+            idx = draws[x][:r_km] if rule[1] in ("km20", "km160") else draws[x]
+            c, wa = coefficients(p, idx, rule, rng_t, kmx)
+            means.append(c @ p["S"])
+            gram = p["S"] @ p["S"].T
+            second.append(
+                np.mean(np.einsum("ri,rij,rj->r", wa, gram[idx[:, :, None], idx[:, None, :]], wa))
+            )
+        means = np.stack(means)
+        m = means.mean(0)
+        bias = m - g
+        var1 = (np.mean(second) - m @ m) / gg
+        boot_rng = np.random.default_rng(seed + 7)
+        bs = []
+        for _ in range(n_boot):
+            b = boot_rng.integers(0, len(prompts), len(prompts))
+            gb, mb = targets[b].mean(0), means[b].mean(0)
+            bs.append(np.linalg.norm(mb - gb) / np.linalg.norm(gb))
+        c_opt = (m @ g) / (m @ m) if m @ m > 0 else 0.0
+        res[name] = {
+            "rel_bias": float(np.linalg.norm(bias) / np.sqrt(gg)),
+            "rel_bias_ci95": [float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))],
+            "cosine": float(m @ g / (np.linalg.norm(m) * np.sqrt(gg))),
+            "scale_matched_err": float(np.linalg.norm(c_opt * m - g) / np.sqrt(gg)),
+            "norm_ratio": float(np.linalg.norm(m) / np.sqrt(gg)),
+            "var1": float(var1),
+            **{f"rmse_{n}": float(np.sqrt((bias @ bias) / gg + var1 / n)) for n in NS},
+        }
+    return res
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("panel", type=Path)
+    ap.add_argument("--resamples", type=int, default=20000)
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+    meta = json.loads((args.panel / "meta.json").read_text())
+    prompts = load_panel(args.panel)
+    name = args.panel.name
+    res = analyse(prompts, args.resamples, args.seed)
+    # Monte Carlo check: a second independent seed for the exact-q HT rule
+    res_b = analyse(prompts, args.resamples, args.seed + 1, only={"C3* exact q, b=0.5"})
+    S_per = [len(p["L"]) for p in prompts]
+    L_all = np.concatenate([p["L"] for p in prompts])
+    r_all = np.concatenate([p["r"] for p in prompts])
+    rk = [np.argsort(np.argsort(p["L"], kind="stable"), kind="stable") for p in prompts]
+    top_quarter = np.concatenate([rk_i >= 0.75 * len(rk_i) for rk_i in rk])
+    summary = {
+        "panel": str(args.panel),
+        "model": meta["model"],
+        "revision": meta["revision"],
+        "prompts": len(prompts),
+        "samples_per_prompt": sorted(set(S_per)),
+        "max_new_tokens": meta["max_new_tokens"],
+        "sketch_dim": meta["d1"] * meta["d2"],
+        "resamples_per_prompt": args.resamples,
+        "seed": args.seed,
+        "reward_rate": float(r_all.mean()),
+        "mean_length": float(L_all.mean()),
+        "truncated_frac": float(np.mean(np.concatenate([~p["finished"] for p in prompts]))),
+        "reward_longest_quarter_minus_rest_pp": float(
+            100 * (r_all[top_quarter].mean() - r_all[~top_quarter].mean())
+        ),
+        "informative_prompts": int(sum(0 < p["r"].mean() < 1 for p in prompts)),
+        "rules": res,
+        "mc_check_exact_q_ht_rel_bias_seed2": res_b["C3* exact q, b=0.5"]["rel_bias"],
+        "caveat": "Bias relative to each prompt's empirical response distribution (resampling "
+        "with replacement); LM-head output-projection score only, Kronecker-sketched; "
+        "frozen pretrained policy; one panel.",
+    }
+    out_dir = ROOT / "results" / "metrics" / f"gradient_panel_{name}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=1))
+    md = [
+        f"# Gradient panel results: `{name}`",
+        "",
+        f"{meta['model']} (rev `{meta['revision'][:8]}`), frozen. {len(prompts)} GSM8K train "
+        f"prompts × {S_per[0]} responses (T={meta['temperature']}, top-p={meta['top_p']}, cap "
+        f"{meta['max_new_tokens']}), LM-head score sketched to {meta['d1'] * meta['d2']} dims. "
+        f"{args.resamples} groups of 8 resampled per prompt (with replacement). Reward rate "
+        f"{summary['reward_rate']:.3f}; mean length {summary['mean_length']:.0f}; truncated "
+        f"{100 * summary['truncated_frac']:.1f}%; prompts with mixed rewards "
+        f"{summary['informative_prompts']}/{len(prompts)}. Longest quarter of each prompt's "
+        f"responses minus the rest: {summary['reward_longest_quarter_minus_rest_pp']:+.1f} pp "
+        "reward.",
+        "",
+        "Bias is measured against each prompt's own response distribution, so exact-q HT has "
+        "zero bias by construction; its measured value is the Monte Carlo floor "
+        f"({res['C3* exact q, b=0.5']['rel_bias']:.3f}; independent seed "
+        f"{summary['mc_check_exact_q_ht_rel_bias_seed2']:.3f}).",
+        "",
+        "| rule | rel. bias [95% CI over prompts] | cosine | scale-matched err | per-group var | "
+        + " | ".join(f"RMSE, N={n}" for n in NS)
+        + " |",
+        "|---|---|---:|---:|---:|" + "---:|" * len(NS),
+    ]
+    for rn, v in res.items():
+        lo, hi = v["rel_bias_ci95"]
+        md.append(
+            f"| {rn} | {v['rel_bias']:.3f} [{lo:.3f}, {hi:.3f}] | {v['cosine']:.3f} | "
+            f"{v['scale_matched_err']:.3f} | {v['var1']:.1f} | "
+            + " | ".join(f"{v[f'rmse_{n}']:.3f}" for n in NS)
+            + " |"
+        )
+    md += [
+        "",
+        "RMSE_N = sqrt(bias² + var/N)/‖g‖ for an average of N independent groups (relative "
+        "to the panel gradient g). N=150 is one of our training runs; N=4800 is the proposal's "
+        "32 prompts × 150 steps.",
+        "",
+    ]
+    (Path(__file__).with_name(f"PANEL_RESULTS_{name}.md")).write_text("\n".join(md))
+    print("\n".join(md))
+
+
+if __name__ == "__main__":
+    main()
