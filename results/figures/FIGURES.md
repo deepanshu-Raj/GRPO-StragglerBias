@@ -43,3 +43,9 @@ SYNTHETIC. Exact relative bias of each estimator in a 5-type toy policy (exact e
 ![fig7_q_reliability_real.png](fig7_q_reliability_real.png)
 
 Reliability of estimated keep probabilities on real training lengths. Censored KM (C4) is close to calibrated in aggregate; uncensored pooled ECDF produces q̂≈0 for new extremes (weights hit the floor); group ECDF is a conditional 0/1 quantity. Source: `analysis/real/ROLLOUT_DIAGNOSTICS.md` §3.
+
+## fig9_simulated_wait_savings.png
+
+![fig9_simulated_wait_savings.png](fig9_simulated_wait_savings.png)
+
+SIMULATED, not measured. Decode iterations saved per step by keeping the 6 shortest of 8, from real logged lengths. Without a binding cap the saving grows with prompts per step; a binding cap removes it. Band: 95% bootstrap CI (training lengths). Source: `analysis/real/SIMULATED_WAIT.md`.

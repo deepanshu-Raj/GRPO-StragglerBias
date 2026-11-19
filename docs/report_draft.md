@@ -133,6 +133,13 @@ unbiased rules.⟩
 * Full-group vs pretrained: +1.76 [+0.17, +3.36].
 * [`results/metrics/gsm8k_confirmatory_paired_comparison_*.json`; fig5]
 
+**5.6 Simulated time savings (not measured).** Decode-iteration proxy on real lengths
+[`analysis/real/SIMULATED_WAIT.md`; fig9].
+* Training lengths: 23% [21, 26] at B = 1 rising to 44% [29, 53] at B = 128 prompts per step.
+* i.i.d.-exponential model: 55–59%.
+* Pilot lengths with a 512 cap: 36% → 0%.
+* The proposal's H4 (smaller savings at batch level) holds only when the length cap binds.
+
 ## 6. Discussion
 
 * Finite-sample discrepancy on one batch is not bias. The panel separates the two.

@@ -82,6 +82,17 @@ distinguishable (+1.8 pp).
 
 **Figure:** fig5.
 
+## 7b. How much time could dropping save? (SIMULATED)
+
+Proxy: decode iterations per step = slowest prompt's 6th (vs 8th) shortest response.
+* With real training lengths, the simulated saving is 23% at 1 prompt per step and 44% at
+  128 prompts per step, below the exponential model's 55%.
+* With the pilot lengths and a 512 cap, the saving vanishes at batch scale (36% → 0%): a
+  binding cap removes the tail that dropping saves.
+* Nothing here is a measured speedup.
+
+**Figure:** fig9.
+
 ## 8. Takeaways
 
 1. A near-zero shift in mean reward can hide a large change in gradient direction.

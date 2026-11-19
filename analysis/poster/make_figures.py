@@ -412,6 +412,47 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
     return _save(fig, "fig8_panel_rmse_vs_groups.png")
 
 
+def fig_simulated_wait() -> str | None:
+    f = ROOT / "analysis" / "real" / "SIMULATED_WAIT.json"
+    if not f.exists():
+        return None
+    d = _load(f)
+    Bs = sorted(int(b) for b in d["training_rollouts"])
+    fig, ax = plt.subplots(figsize=(6.2, 3.5))
+    ax.plot(Bs, [100 * d["exponential"][str(b)] for b in Bs], color=AXIS, lw=2)
+    ax.text(
+        Bs[-1] * 1.08,
+        100 * d["exponential"][str(Bs[-1])],
+        "i.i.d. exponential model",
+        color=MUTED,
+        fontsize=8,
+        va="center",
+    )
+    tr = [d["training_rollouts"][str(b)] for b in Bs]
+    ax.fill_between(
+        Bs, [100 * t[1] for t in tr], [100 * t[2] for t in tr], color=BLUE, alpha=0.1, lw=0
+    )
+    series = [
+        ("training lengths", [100 * t[0] for t in tr], BLUE),
+        ("pilot lengths, cap 2048", [100 * d["pilot_capped"][str(b)]["2048"] for b in Bs], AQUA),
+        ("pilot lengths, cap 512", [100 * d["pilot_capped"][str(b)]["512"] for b in Bs], ORANGE),
+    ]
+    for label, ys, color in series:
+        ax.plot(Bs, ys, "-o", color=color, label=label, **DOT)
+        ax.text(Bs[-1] * 1.08, ys[-1], label, color=INK2, fontsize=8, va="center")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(Bs)
+    ax.set_xticklabels([str(b) for b in Bs])
+    ax.set_xlim(Bs[0] * 0.8, Bs[-1] * 1.25)
+    ax.set_ylim(0, 100)
+    ax.set_xlabel("prompts per step (B)")
+    ax.set_ylabel("simulated saving (%)")
+    ax.set_title("SIMULATED: decode iterations saved by keeping 6 of 8")
+    _subtitle(ax, "proxy = max over prompts of the 6th vs 8th shortest length; not a measurement")
+    ax.legend(loc="upper left", fontsize=7.5)
+    return _save(fig, "fig9_simulated_wait_savings.png")
+
+
 CAPTIONS = {
     "fig1_reward_by_length_rank.png": (
         "Reward rate by within-group length rank. In the training rollouts the two responses "
@@ -452,6 +493,12 @@ CAPTIONS = {
         "variance. Biased rules level off at their bias; unbiased rules keep improving. "
         "Source: `analysis/panel/PANEL_RESULTS_*.md`."
     ),
+    "fig9_simulated_wait_savings.png": (
+        "SIMULATED, not measured. Decode iterations saved per step by keeping the 6 shortest of "
+        "8, from real logged lengths. Without a binding cap the saving grows with prompts per "
+        "step; a binding cap removes it. Band: 95% bootstrap CI (training lengths). Source: "
+        "`analysis/real/SIMULATED_WAIT.md`."
+    ),
     "fig7_q_reliability_real.png": (
         "Reliability of estimated keep probabilities on real training lengths. Censored KM "
         "(C4) is close to calibrated in aggregate; uncensored pooled ECDF produces q̂≈0 for new "
@@ -473,6 +520,14 @@ def main() -> None:
         fig_synthetic_bias(syn),
         fig_q_reliability(diag),
     ]
+    for extra in (fig_simulated_wait(),):
+        if extra:
+            made.append(extra)
+    panels = sorted((ROOT / "results" / "metrics").glob("gradient_panel_*"))
+    if panels:
+        f8 = fig_panel_rmse(panels[-1])
+        if f8:
+            made.append(f8)
     md = [
         "# Figures",
         "",
