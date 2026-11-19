@@ -49,3 +49,15 @@ Reliability of estimated keep probabilities on real training lengths. Censored K
 ![fig9_simulated_wait_savings.png](fig9_simulated_wait_savings.png)
 
 SIMULATED, not measured. Decode iterations saved per step by keeping the 6 shortest of 8, from real logged lengths. Without a binding cap the saving grows with prompts per step; a binding cap removes it. Band: 95% bootstrap CI (training lengths). Source: `analysis/real/SIMULATED_WAIT.md`.
+
+## fig8_panel_rmse_vs_groups.png
+
+![fig8_panel_rmse_vs_groups.png](fig8_panel_rmse_vs_groups.png)
+
+Gradient panel (frozen model, many samples per prompt). Relative RMSE of each rule as a function of the number of averaged groups N, from its measured bias and per-group variance. Biased rules level off at their bias; unbiased rules keep improving. Exact-q HT is drawn with its true bias of 0; the dashed line is the Monte Carlo floor of the resampling, below which measured biases are not resolved. Source: `analysis/panel/PANEL_RESULTS_*.md`.
+
+## fig10_panel_eq2_terms.png
+
+![fig10_panel_eq2_terms.png](fig10_panel_eq2_terms.png)
+
+Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term −b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term dominates and points away from g. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`.

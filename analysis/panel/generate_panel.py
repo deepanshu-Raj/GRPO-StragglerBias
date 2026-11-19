@@ -158,11 +158,11 @@ def main() -> None:
     # Generation in bf16 (Qwen2.5 overflows in fp16: inf/nan sampling probabilities on MPS).
     # Scoring in fp16 on MPS: bf16 hidden states were 11% off fp32 and the sketch 30-40% off,
     # while fp16 scoring matched CPU fp32 autograd to <1%. The checkpoint is bf16, so the
-    # in-place bf16 <-> fp16 round trip is exact. On CUDA/CPU, score in the generation dtype
-    # unless --score-dtype is given.
+    # in-place bf16 <-> fp16 round trip is exact. On CUDA, score in fp32 (bf16 scoring precision
+    # was only measured on MPS, and fp32 fits easily on an L40S); on CPU everything is fp32.
     gen_dtype = torch.float32 if device.type == "cpu" else torch.bfloat16
     score_dtype = {
-        "auto": torch.float16 if device.type == "mps" else gen_dtype,
+        "auto": {"mps": torch.float16, "cuda": torch.float32}.get(device.type, gen_dtype),
         "fp16": torch.float16,
         "bf16": torch.bfloat16,
         "fp32": torch.float32,
