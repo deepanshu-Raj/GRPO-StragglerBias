@@ -16,6 +16,7 @@ Sections:
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import subprocess
 import time
@@ -50,7 +51,7 @@ def cosine(m: torch.Tensor, g: torch.Tensor) -> float:
 
 
 # ------------------------------------------------------------------------------ 1. exact
-def exact_section() -> list[str]:
+def exact_section() -> tuple[list[str], dict[str, dict[str, float]]]:
     # 5 types; a rare very-long CORRECT type makes the cap bind and keeps b=0 honest.
     model = softmax_type_model(
         p=[0.30, 0.20, 0.15, 0.30, 0.05],
@@ -77,10 +78,26 @@ def exact_section() -> list[str]:
         v = gradient_estimate(out.weighted_advantage, s, norm)
         return e.expect(v), e.expect((v**2).sum(-1))
 
-    def c5(per_type_pi, baseline):
-        m_f, s_f = moments("full", per_type_pi, baseline)
-        m_s, s_s = moments("short", per_type_pi, baseline)
+    def c5(per_type_pi, baseline, constant=0.0):
+        m_f, s_f = moments("full", per_type_pi, baseline, constant=constant)
+        m_s, s_s = moments("short", per_type_pi, baseline, constant=constant)
         return EPS * m_f + (1 - EPS) * m_s, EPS * s_f + (1 - EPS) * s_s
+
+    def c5_conditional(constant):
+        # Group-conditional eps-wait (as in online_wait.py): when the step waits, the realized
+        # dropped responses are kept with weight 1/eps; otherwise plain shortest-K. No q needed.
+        e = E["short"]
+        r, s = e.gather(model.reward), e.gather(model.score)
+        pi_c = torch.where(e.mask, torch.ones_like(r), torch.full_like(r, EPS))
+        all_kept = torch.ones_like(e.mask)
+        kw = {"baseline": "constant", "constant": constant}
+        v_w = gradient_estimate(
+            weighted_advantages(r, all_kept, pi_c, **kw).weighted_advantage, s, G
+        )
+        v_n = gradient_estimate(weighted_advantages(r, e.mask, None, **kw).weighted_advantage, s, G)
+        m = EPS * e.expect(v_w) + (1 - EPS) * e.expect(v_n)
+        m2 = EPS * e.expect((v_w**2).sum(-1)) + (1 - EPS) * e.expect((v_n**2).sum(-1))
+        return m, m2
 
     rows = {
         "C0 group-mean /G": moments("full", None, "kept_mean"),
@@ -100,7 +117,10 @@ def exact_section() -> list[str]:
         "C5 exact-pi, weighted LOO /G": c5(pi5, "weighted_loo"),
         "C5 exact-pi, HT-LOO /G": c5(pi5, "ht_loo"),
         "C5 with plain q (WRONG), b=0 /G": c5(q, "constant"),
+        "C5 exact-pi, b=0.5 /G": c5(pi5, "constant", constant=0.5),
+        "C5 group-conditional (online_wait), b=0.5 /G": c5_conditional(0.5),
     }
+
     gg = (g @ g).item()
     out = [
         "## 1. Exact enumeration (discrete SYNTHETIC model; no Monte Carlo noise)",
@@ -114,11 +134,82 @@ def exact_section() -> list[str]:
         "| condition | rel. bias  \\|E[est]-g\\|/\\|g\\| | cosine | exact tr(Var)/\\|g\\|^2 |",
         "|---|---:|---:|---:|",
     ]
+    data: dict[str, dict[str, float]] = {}
     for name, (m, m2) in rows.items():
         var = (m2 - (m**2).sum()).item() / gg
+        data[name] = {"rel_bias": rel_bias(m, g), "cosine": cosine(m, g), "var": var}
         out.append(f"| {name} | {rel_bias(m, g):.4f} | {cosine(m, g):.5f} | {var:.2f} |")
+    out += [
+        "",
+        "The two C5 rows with b=0.5 compare the proposal's marginal weighting (1/pi with "
+        "pi = eps + (1-eps) q, needs q) with the group-conditional weighting used in "
+        "`online_wait.py` (weight 1/eps on the realized dropped responses of a waited step, no q "
+        "needed). Both are exactly unbiased with a constant baseline; see derivation.md §7.",
+        "",
+    ]
+    return out, data
+
+
+def eps_wait_variance_section() -> tuple[list[str], dict[str, dict[str, float]]]:
+    """Exact variance of the two unbiased eps-wait estimators (b = 0.5) across eps."""
+    model = softmax_type_model(
+        p=[0.30, 0.20, 0.15, 0.30, 0.05], length=[2, 3, 1, 7, 12], reward=[1.0, 1.0, 0.0, 0.0, 1.0]
+    )
+    g = model.grad_true()
+    gg = (g @ g).item()
+    q = model.keep_prob(G, K)
+    short = enumerate_groups(model, G, K, "shortest")
+    full = enumerate_groups(model, G, G, "full")
+    kw = {"baseline": "constant", "constant": 0.5}
+
+    def est(e, mask, pi):
+        r, s = e.gather(model.reward), e.gather(model.score)
+        return gradient_estimate(weighted_advantages(r, mask, pi, **kw).weighted_advantage, s, G)
+
+    def mix(eps, v_wait, e_wait, v_no, e_no):
+        m = eps * e_wait.expect(v_wait) + (1 - eps) * e_no.expect(v_no)
+        m2 = eps * e_wait.expect((v_wait**2).sum(-1)) + (1 - eps) * e_no.expect((v_no**2).sum(-1))
+        return rel_bias(m, g), (m2 - (m**2).sum()).item() / gg
+
+    r_s = short.gather(model.reward)
+    v_full = est(full, full.mask, None)
+    data: dict[str, dict[str, float]] = {}
+    out = [
+        "### 1b. eps-wait: exact variance of the two unbiased weightings (b = 0.5)",
+        "",
+        f"Same 5-type model. Full-group (C0, b=0.5) exact tr(Var)/\\|g\\|^2 = "
+        f"{full.variance_trace(v_full).item() / gg:.3f}.",
+        "",
+        "| eps | marginal pi: rel. bias | marginal pi: tr(Var)/\\|g\\|^2 "
+        "| group-conditional: rel. bias | group-conditional: tr(Var)/\\|g\\|^2 |",
+        "|---:|---:|---:|---:|---:|",
+    ]
+    for eps in (0.2, 0.5, 0.8):
+        pi = eps_wait_incl_prob(q, eps)
+        b_m, v_m = mix(
+            eps,
+            est(full, full.mask, full.gather(pi)),
+            full,
+            est(short, short.mask, short.gather(pi)),
+            short,
+        )
+        pi_c = torch.where(short.mask, torch.ones_like(r_s), torch.full_like(r_s, eps))
+        b_c, v_c = mix(
+            eps,
+            est(short, torch.ones_like(short.mask), pi_c),
+            short,
+            est(short, short.mask, None),
+            short,
+        )
+        data[f"{eps:g}"] = {
+            "marginal_var": v_m,
+            "conditional_var": v_c,
+            "marginal_bias": b_m,
+            "conditional_bias": b_c,
+        }
+        out.append(f"| {eps:g} | {b_m:.1e} | {v_m:.3f} | {b_c:.1e} | {v_c:.3f} |")
     out.append("")
-    return out
+    return out, data
 
 
 # ------------------------------------------------------------------------------ 2. MC toy
@@ -294,7 +385,10 @@ def main() -> None:
         f"Generated at commit `{commit}` with G={G}, K={K}, eps={EPS}, cap={CAP:g}.",
         "",
     ]
-    lines += exact_section()
+    exact_lines, exact_data = exact_section()
+    lines += exact_lines
+    eps_lines, eps_data = eps_wait_variance_section()
+    lines += eps_lines
     mc_lines, est = mc_section(args.groups, args.chunk, args.seed)
     lines += mc_lines
     lines += variance_section(est)
@@ -302,6 +396,9 @@ def main() -> None:
     lines += calibration_section()
     lines += [f"_Runtime: {time.time() - t0:.0f} s._", ""]
     args.out.write_text("\n".join(lines))
+    args.out.with_suffix(".json").write_text(
+        json.dumps({"exact_enumeration": exact_data, "eps_wait_variance": eps_data}, indent=1)
+    )
     print(f"wrote {args.out}")
 
 
