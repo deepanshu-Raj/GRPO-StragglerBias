@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis" / "panel"))
-from analyze_panel import analyse, load_panel  # noqa: E402
+from analyze_panel import analyse, exact_eq2, load_panel  # noqa: E402
 
 
 def make_panel(tmp: Path, X=8, S=24, D=12, seed=0) -> Path:
@@ -28,9 +28,13 @@ def make_panel(tmp: Path, X=8, S=24, D=12, seed=0) -> Path:
 
 
 @pytest.fixture(scope="module")
-def results(tmp_path_factory):
-    d = make_panel(tmp_path_factory.mktemp("panel"))
-    return analyse(load_panel(d), R=3000, seed=1, n_boot=50, r_km=150)
+def panel(tmp_path_factory):
+    return load_panel(make_panel(tmp_path_factory.mktemp("panel")))
+
+
+@pytest.fixture(scope="module")
+def results(panel):
+    return analyse(panel, R=3000, seed=1, n_boot=50, r_km=150)
 
 
 def test_exact_q_ht_is_unbiased(results):
@@ -59,3 +63,13 @@ def test_rmse_decreases_with_n(results):
         assert (
             v["rmse_1"] >= v["rmse_20"] >= v["rmse_150"] >= v["rmse_4800"] >= v["rel_bias"] - 1e-12
         )
+
+
+def test_closed_form_eq2_matches_resampling(panel, results):
+    """Eq. 2 in closed form (exact q, no resampling) agrees with the resampled C1 b=0.5 row."""
+    ex = exact_eq2(panel, b=0.5, n_boot=20)
+    res = results["C1 shortest-6, b=0.5"]
+    assert ex["mean_q_minus_K_over_G_max"] < 1e-12  # E[q] = K/G under the empirical pmf
+    assert ex["rel_bias_G_normalised"] == pytest.approx(res["rel_bias"], abs=0.05)
+    assert ex["cosine_G_normalised"] == pytest.approx(res["cosine"], abs=0.03)
+    assert exact_eq2(panel, b=0.0, n_boot=5)["baseline_term_rel"] == 0.0

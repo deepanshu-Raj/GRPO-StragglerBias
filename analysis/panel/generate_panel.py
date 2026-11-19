@@ -80,6 +80,9 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+MAX_GEN_ATTEMPTS = 10  # per chunk; MPS NaN sampling recurs more often on long prompts
+
+
 def set_dtype(model, dtype: torch.dtype) -> None:
     """Convert parameters in place, one tensor at a time (no second full copy in memory)."""
     for prm in model.parameters():
@@ -258,7 +261,7 @@ def main() -> None:
             rows = []
             for c0 in range(0, args.samples, args.chunk):
                 n = min(args.chunk, args.samples - c0)
-                for attempt in range(3):
+                for attempt in range(MAX_GEN_ATTEMPTS):
                     try:
                         with torch.inference_mode():
                             seqs = model.generate(
@@ -273,7 +276,7 @@ def main() -> None:
                             )
                         break
                     except RuntimeError as err:  # MPS: sporadic inf/nan sampling probabilities
-                        if "probability tensor" not in str(err) or attempt == 2:
+                        if "probability tensor" not in str(err) or attempt == MAX_GEN_ATTEMPTS - 1:
                             raise
                         print(f"resampling chunk {c0} of prompt {pi_} ({err})", flush=True)
                         torch.manual_seed(args.sample_seed * 100_003 + pi_ + 7919 * (attempt + 1))

@@ -23,7 +23,8 @@ update, so bias and variance can be reported separately.
 
 ## Run
 
-Local (Apple MPS; an 8 GB M1 handles 64 × 32 in ~4 h):
+Local (Apple MPS). On an 8 GB M1 under memory pressure the first 16 prompts took 153 min
+(about 9.6 min per prompt, 4–21 tok/s), so 64 × 32 takes roughly 10 h:
 
 ```bash
 .venv/bin/python analysis/panel/generate_panel.py --prompts 64 --samples 32 --chunk 16 \
@@ -54,6 +55,15 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
   observed error is 0.3–0.6%, from the fp16 forward pass.
 * The allocator cache grew past physical memory during long generations. The script sets
   `PYTORCH_MPS_LOW_WATERMARK_RATIO=0.6` and `PYTORCH_MPS_HIGH_WATERMARK_RATIO=1.0` on macOS.
+* fp16 generation overflows in Qwen2.5 (NaN sampling probabilities), so generation runs in
+  bf16. bf16 scoring is too imprecise (30–40% sketch error), so scoring converts the same
+  weights to fp16 in place (an exact round trip for these checkpoints).
+* Even in bf16, `torch.multinomial` sporadically sees inf/nan probabilities. The script
+  re-draws that chunk with a new, logged seed (`generation_attempt` in each response row), up
+  to 10 times per chunk. In the local run this happened 8 times in the first 16 prompts and
+  twice exhausted the original 3-try limit, which crashed the process (it resumes cleanly).
+  Re-drawing conditions on "no NaN occurred", which is a slight deviation from pure sampling;
+  the analysis treats the saved responses as the population, so the estimand is unaffected.
 
 ## Caveats
 

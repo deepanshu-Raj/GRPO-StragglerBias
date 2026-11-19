@@ -176,6 +176,51 @@ def coefficients(p, idx, rule, rng_t, km=None):
     return c / R, wa
 
 
+def exact_eq2(prompts, b=B_CONST, n_boot=2000, seed=0):
+    """Closed form (no resampling) for shortest-K with constant baseline b and exact q.
+
+    Per prompt, E_x[(1/G) sum_kept (r_i - b) s_i] = mean_j q_j (r_j - b) s_j, with q_j the
+    tie-aware keep probability under the empirical length pmf. Dividing by E[q] = K/G gives
+    Eq. 2: g + Cov(q, r s)/E[q] - b E[q s]/E[q]. Returns norms relative to ||g||, plus the
+    relative bias of the G-normalised estimator for comparison with the resampled C1 row."""
+    rows = []
+    for p in prompts:
+        support, counts = np.unique(p["L"], return_counts=True)
+        q = keep_prob_from_pmf(
+            torch.tensor(p["L"]), torch.tensor(support), torch.tensor(counts / counts.sum()), G, K
+        ).numpy()
+        Eq = q.mean()
+        rs = p["r"][:, None] * p["S"]
+        g_x = rs.mean(0)
+        t1 = (q[:, None] * rs).mean(0) / Eq - g_x  # Cov(q, r s)/E[q]   (E[s] = 0 after centring)
+        t2 = -b * (q[:, None] * p["S"]).mean(0) / Eq  # -b E[q s]/E[q]
+        est_G = ((q * (p["r"] - b))[:, None] * p["S"]).mean(0)
+        rows.append((g_x, t1, t2, est_G, Eq))
+    g_x, t1, t2, est, Eq = (np.stack(z) for z in zip(*rows, strict=True))
+
+    def stats(ix):
+        g, a, c, e = g_x[ix].mean(0), t1[ix].mean(0), t2[ix].mean(0), est[ix].mean(0)
+        n = np.linalg.norm(g)
+        return {
+            "rel_bias_G_normalised": float(np.linalg.norm(e - g) / n),
+            "cosine_G_normalised": float(e @ g / (np.linalg.norm(e) * n)),
+            "reward_length_term_rel": float(np.linalg.norm(a) / n),
+            "baseline_term_rel": float(np.linalg.norm(c) / n),
+            "cos_baseline_term_g": float(c @ g / (np.linalg.norm(c) * n)) if b else None,
+            "cos_reward_length_term_g": float(a @ g / (np.linalg.norm(a) * n)),
+        }
+
+    out = stats(np.arange(len(prompts)))
+    rng = np.random.default_rng(seed + 13)
+    boot = [stats(rng.integers(0, len(prompts), len(prompts))) for _ in range(n_boot)]
+    for k in ("rel_bias_G_normalised", "reward_length_term_rel", "baseline_term_rel"):
+        vals = [bt[k] for bt in boot]
+        out[k + "_ci95"] = [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
+    out["mean_q_minus_K_over_G_max"] = float(np.max(np.abs(Eq - K / G)))
+    out["b"] = b
+    return out
+
+
 def analyse(prompts, R, seed, n_boot=2000, only=None, r_km=1000):
     draws = group_draws(prompts, R, seed)
     selected = {k: v for k, v in rules().items() if only is None or k in only}
@@ -235,6 +280,7 @@ def main() -> None:
     res = analyse(prompts, args.resamples, args.seed)
     # Monte Carlo check: a second independent seed for the exact-q HT rule
     res_b = analyse(prompts, args.resamples, args.seed + 1, only={"C3* exact q, b=0.5"})
+    eq2 = {f"b={b:g}": exact_eq2(prompts, b=b, seed=args.seed) for b in (0.0, B_CONST)}
     S_per = [len(p["L"]) for p in prompts]
     L_all = np.concatenate([p["L"] for p in prompts])
     r_all = np.concatenate([p["r"] for p in prompts])
@@ -259,6 +305,7 @@ def main() -> None:
         "informative_prompts": int(sum(0 < p["r"].mean() < 1 for p in prompts)),
         "rules": res,
         "mc_check_exact_q_ht_rel_bias_seed2": res_b["C3* exact q, b=0.5"]["rel_bias"],
+        "exact_eq2_shortest_k": eq2,
         "caveat": "Bias relative to each prompt's empirical response distribution (resampling "
         "with replacement); LM-head output-projection score only, Kronecker-sketched; "
         "frozen pretrained policy; one panel.",
@@ -303,7 +350,28 @@ def main() -> None:
         "to the panel gradient g). N=150 is one of our training runs; N=4800 is the proposal's "
         "32 prompts × 150 steps.",
         "",
+        "## Eq. 2 in closed form (shortest-6, constant baseline, exact q; no resampling)",
+        "",
+        "Expected kept-set update divided by E[q] = K/G: g + Cov(q, r·s)/E[q] − b·E[q·s]/E[q]. "
+        "Norms relative to ‖g‖, 95% CI over prompts. The G-normalised row is the closed form "
+        "of the resampled C1 b=0.5 entry above.",
+        "",
+        "| b | reward–length term | baseline term | cos(baseline term, g) | "
+        "rel. bias (G-normalised) | cosine (G-normalised) |",
+        "|---:|---|---|---:|---|---:|",
     ]
+
+    def ci(v, k):
+        lo, hi = v[k + "_ci95"]
+        return f"{v[k]:.3f} [{lo:.3f}, {hi:.3f}]"
+
+    for v in eq2.values():
+        cb = "—" if v["cos_baseline_term_g"] is None else f"{v['cos_baseline_term_g']:.3f}"
+        md.append(
+            f"| {v['b']:g} | {ci(v, 'reward_length_term_rel')} | {ci(v, 'baseline_term_rel')} | "
+            f"{cb} | {ci(v, 'rel_bias_G_normalised')} | {v['cosine_G_normalised']:.3f} |"
+        )
+    md.append("")
     (Path(__file__).with_name(f"PANEL_RESULTS_{name}.md")).write_text("\n".join(md))
     print("\n".join(md))
 
