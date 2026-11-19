@@ -1,6 +1,6 @@
 # SYNTHETIC findings: straggler-dropping bias and weighting (toy models only)
 
-**Everything in this file is synthetic** (toy policies with known length distributions). None of it is a GSM8K, training, or timing result. Regenerate with `python analysis/toy/run_findings.py`. Generated at commit `811827e` with G=8, K=6, eps=0.2, cap=10.
+**Everything in this file is synthetic** (toy policies with known length distributions). None of it is a GSM8K, training, or timing result. Regenerate with `python analysis/toy/run_findings.py`. Generated at commit `3c30172` with G=8, K=6, eps=0.2, cap=10.
 
 ## 1. Exact enumeration (discrete SYNTHETIC model; no Monte Carlo noise)
 
@@ -25,6 +25,20 @@ Types (p, length, reward): (.30, 2, 1), (.20, 3, 1), (.15, 1, 0), (.30, 7, 0), (
 | C5 exact-pi, weighted LOO /G | 0.0638 | 0.99911 | 0.74 |
 | C5 exact-pi, HT-LOO /G | 0.0473 | 0.99902 | 0.79 |
 | C5 with plain q (WRONG), b=0 /G | 2.7657 | 0.41844 | 131.96 |
+| C5 exact-pi, b=0.5 /G | 0.0000 | 1.00000 | 0.58 |
+| C5 group-conditional (online_wait), b=0.5 /G | 0.0000 | 1.00000 | 0.90 |
+
+The two C5 rows with b=0.5 compare the proposal's marginal weighting (1/pi with pi = eps + (1-eps) q, needs q) with the group-conditional weighting used in `online_wait.py` (weight 1/eps on the realized dropped responses of a waited step, no q needed). Both are exactly unbiased with a constant baseline; see derivation.md §7.
+
+### 1b. eps-wait: exact variance of the two unbiased weightings (b = 0.5)
+
+Same 5-type model. Full-group (C0, b=0.5) exact tr(Var)/\|g\|^2 = 0.263.
+
+| eps | marginal pi: rel. bias | marginal pi: tr(Var)/\|g\|^2 | group-conditional: rel. bias | group-conditional: tr(Var)/\|g\|^2 |
+|---:|---:|---:|---:|---:|
+| 0.2 | 5.2e-16 | 0.576 | 4.8e-16 | 0.898 |
+| 0.5 | 5.8e-16 | 0.396 | 5.1e-16 | 0.421 |
+| 0.8 | 4.9e-16 | 0.306 | 5.7e-16 | 0.302 |
 
 ## 2. Continuous toy, Monte Carlo (2,000,000 groups, seed 0)
 
@@ -116,4 +130,4 @@ Online simulation: 64 prompts/step, G=8, K=6, KM window 20 steps, 20 warm-up + 6
 | shape_mixture | pooled_uncensored | +0.077 (0.001) | +2.415 (2.749) | +1.235 (1.345) | +1.212 (0.010) | +6.305 (6.541) |
 | shape_mixture | group_ecdf | +0.080 (0.001) | -0.664 (0.006) | -0.300 (0.003) | +0.978 (0.003) | +0.083 (0.003) |
 
-_Runtime: 20 s._
+_Runtime: 17 s._

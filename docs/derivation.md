@@ -171,6 +171,42 @@ which is a bias of ε·E[h(1/q − 1)]. That is 277% in the exact 5-type model a
 continuous unbounded F (§4). The shared coin correlates prompts within a step. That affects
 batch-level variance, not the per-response marginal π.
 
+### 7b. Group-conditional ε-wait (the weighting used in `online_wait.py`)
+
+A step that waits observes all G lengths, so it knows which responses shortest-K *would*
+have dropped (D = the complement of the shortest-K set). Weight those by 1/ε and everything
+else by 1. With c ~ Bern(ε) independent of the group, h_i = (r_i − b)s_i and constant b:
+
+    ĝ_c = (1/G) [ Σ_{i ∉ D} h_i + (c/ε) Σ_{i ∈ D} h_i ],    E[ĝ_c | group] = (1/G) Σ_i h_i = ĝ_full.
+
+So ĝ_c is unbiased **conditionally on the realized group**: its expectation is the group's
+own full-group estimator, which is stronger than unbiasedness for ∇J. It needs no q at all.
+Its extra variance is pure coin noise:
+
+    Var(ĝ_c) = Var(ĝ_full) + ((1 − ε)/ε) · E‖d‖²,    d := (1/G) Σ_{i∈D} h_i.
+
+Relative to the full-group estimate of one group, the RMS error is √((1−ε)/ε)·‖d‖/‖ĝ_full‖.
+This is exactly the 2 : 1 : 0.5 ratio of Deepanshu's offline sweep at ε = 0.2, 0.5, 0.8
+(0.962, 0.481, 0.241).
+
+**Systematic vs zero-mean error across many groups.** Over N groups with independent coins,
+shortest-K's error is the coherent sum ‖Σ_g d_g‖ ≈ N·‖E d‖. The ε-wait error is
+√((1−ε)/ε)·(Σ_g ‖d_g‖²)^{1/2} ≈ √N·√((1−ε)/ε)·(E‖d‖²)^{1/2}. The unbiased estimator wins once
+
+    N > N* ≈ ((1 − ε)/ε) · E‖d‖² / ‖E d‖².
+
+The same holds over training steps: bias accumulates, noise averages out. Comparisons of
+realized estimates on a small fixed set of groups (e.g. 20) therefore understate the value of
+unbiased corrections. With one shared coin per multi-prompt step, the d_g are summed
+coherently within a step before the coin acts, so N counts steps rather than groups.
+
+**Marginal π vs group-conditional.** Both are exactly unbiased with a constant baseline
+(exact test in FINDINGS §1). In the 5-type model at ε = 0.2, exact tr(Var)/‖g‖² is 0.58 for
+marginal π (which needs the true q) versus 0.90 for group-conditional (which needs no q). The
+two are close at ε = 0.5 (0.40 vs 0.42), and group-conditional is slightly lower at ε = 0.8
+(0.30 vs 0.31); FINDINGS §1b. With *estimated* q, marginal π also inherits the calibration bias of §10;
+group-conditional does not.
+
 ## 8. Positivity and the hard deadline
 
 HT needs π > 0 wherever h ≠ 0. Shortest-K satisfies this: q(L) > 0 whenever F(L) < 1, and
@@ -228,6 +264,19 @@ F_x(L_i), even when the prompt family is an exact scale family.
 
 These are properties of the estimator as specified, measured on synthetic families. They are
 not GSM8K results.
+
+**Real GSM8K lengths** (`analysis/real/ROLLOUT_DIAGNOSTICS.md` §3; two full-group training
+runs, 150 groups each, 20-group window, one seed). Per-prompt truth is unknown, so this checks
+the necessary condition E[kept | q̂] = q̂ pooled over prompts:
+* C4 censored KM: E[1{kept} w] = 1.01 and 0.98, max w 12.6 and 14.7. It over-predicts q in the
+  middle: q̂ ≈ 0.65 gives an observed keep rate of 0.60, and q̂ ≈ 0.89 gives 0.76. Those
+  responses are under-weighted. This is the same direction as the synthetic study.
+* Uncensored pooled ECDF with `include_current=False` fails positivity. A kept response that is
+  longer (normalised) than every response in the window gets F̂ = 1, hence q̂ = 0, and its weight
+  hits the floor (1 and 6 floor hits; E[kept·w] = 2.6 and 6.8). With `include_current=True` the
+  zeros disappear, but max w is still 117 and 223. KM avoids this because its tail stays below 1
+  whenever the longest observation is censored.
+* Group ECDF is conditional (0/1 given the group) and is not a marginal probability (§5).
 
 ## 11. Time savings
 
