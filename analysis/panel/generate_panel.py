@@ -29,11 +29,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+if sys.platform == "darwin":
+    # Apple MPS on small-memory Macs: without these, the allocator cache grew past physical
+    # memory during long generations (13 GB on an 8 GB M1) and the run thrashed swap. They must
+    # be set before torch initialises MPS.
+    os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.6")
+    os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "1.0")
 
 import numpy as np
 import torch
