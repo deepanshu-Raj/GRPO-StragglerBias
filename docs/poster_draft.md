@@ -63,8 +63,23 @@ On 20 groups, ε = 0.2 waiting looks *worse* than shortest-6: 0.96 vs 0.61 relat
 But ε-wait's error is zero-mean and averages out over groups and steps, while shortest-6's
 error is systematic.
 
-**Figure:** fig4. **[Gradient-panel result goes here: bias vs RMSE as a function of the
-number of groups N; see `analysis/panel/PANEL_RESULTS_*.md`.]**
+**Figure:** fig4.
+
+## 5b. Gradient panel: bias measured directly
+
+64 prompts × 32 responses from the frozen model. Groups of 8 are resampled from each prompt's
+responses, so the true expected gradient g and the exact q are known.
+* **Shortest-6 with b = 0.5 is biased by 1.01‖g‖**, and its expected update is nearly
+  orthogonal to g (cosine 0.15).
+* **Most of that is the baseline term (1.46‖g‖).** It points against g (cosine −0.93). The
+  reward–length term alone is 0.50‖g‖.
+* **ε-wait is unbiased** within Monte Carlo error (≤ 0.013). From about 60 groups on, its
+  RMSE is below shortest-6's.
+* **Exact 1/q weights are unbiased but very noisy.** Their variance is 51× shortest-6's, so
+  they win only after about 1,500 groups.
+* **Capping at 10 adds 0.51 of bias**, more than estimating q with KM does.
+
+**Figures:** fig8 (RMSE vs number of groups); fig10 (the two terms of the bias).
 
 ## 6. Estimating q without seeing the dropped responses
 
@@ -100,11 +115,14 @@ Proxy: decode iterations per step = slowest prompt's 6th (vs 8th) shortest respo
    group baselines and plug-in q estimates reintroduce bias.
 3. Practical q estimates under-correct. ε-wait is a simple unbiased alternative that needs
    no q.
-4. Measure bias with many samples per prompt (gradient panel), not with one realized batch.
+4. Measure bias with many samples per prompt (gradient panel), not with one realized batch:
+   on matched rollouts shortest-6 looked close to full-group (cosine 0.84), but its expected
+   update is nearly orthogonal to the true gradient (0.15).
 
 ## Limitations
 
 * One model (Qwen2.5-1.5B-Instruct), one training seed, 150 groups per run.
-* LM-head gradients only.
+* LM-head gradients only; the panel uses a frozen model, 32 responses per prompt and a
+  1,024-token cap.
 * All 8 responses were generated in every condition, so **no time savings are measured or
   claimed**.
