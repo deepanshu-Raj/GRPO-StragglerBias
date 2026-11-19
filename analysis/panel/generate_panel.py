@@ -77,6 +77,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--device", default=None)
     p.add_argument("--score-dtype", default="auto", choices=["auto", "fp16", "bf16", "fp32"])
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument(
+        "--rescore-nonfinite",
+        action="store_true",
+        help="re-score prompts whose saved sketch is non-finite (e.g. fp16 overflow on MPS); use\n"
+        "with --device cpu --score-dtype fp32. Recorded under meta.json 'rescored'.",
+    )
+    p.add_argument("--no-generate", action="store_true", help="skip prompts without responses")
     return p.parse_args()
 
 
@@ -240,7 +247,12 @@ def main() -> None:
     t_start = time.perf_counter()
     for pi_, ds_idx in enumerate(order):
         sk_path = args.out / f"sketch_{pi_}.npy"
+        rescoring = False
         if sk_path.exists():
+            if not (args.rescore_nonfinite and not np.isfinite(np.load(sk_path)).all()):
+                continue
+            rescoring = True
+        if args.no_generate and not (args.out / f"responses_{pi_}.jsonl").exists():
             continue
         ex = ds[int(ds_idx)]
         enc = tok.apply_chat_template(
@@ -321,6 +333,15 @@ def main() -> None:
         tmp = args.out / f"sketch_{pi_}.tmp.npy"
         np.save(tmp, np.stack(sketches).astype(np.float32))
         tmp.rename(sk_path)
+        if rescoring:
+            m = json.loads(meta_path.read_text())
+            m.setdefault("rescored", {})[str(pi_)] = {
+                "device": str(device),
+                "score_dtype": str(score_dtype),
+                "finite": bool(np.isfinite(np.stack(sketches)).all()),
+                "git_commit": git_sha(),
+            }
+            meta_path.write_text(json.dumps(m, indent=1))
         dt = time.perf_counter() - t0
         toks = sum(r["length"] for r in rows)
         done = sum(1 for _ in args.out.glob("sketch_*.npy"))
