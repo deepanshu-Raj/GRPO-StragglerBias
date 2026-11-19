@@ -1,0 +1,420 @@
+"""Poster / report figures from committed results.  [Aniket; plots delegated by Deepanshu]
+
+Reads only committed files (no GPU, no model):
+  results/metrics/*                         (Deepanshu's experiments)
+  analysis/real/ROLLOUT_DIAGNOSTICS.json    (python analysis/real/rollout_diagnostics.py)
+  analysis/toy/FINDINGS_SYNTHETIC.json      (python analysis/toy/run_findings.py)
+Writes results/figures/fig*.png and results/figures/FIGURES.md (captions, sources, caveats).
+
+    .venv/bin/python analysis/poster/make_figures.py
+
+Style: reference data-viz palette (validated: categorical slots 1-4 pass CVD/normal-vision
+gates on light surface; aqua/yellow are < 3:1 contrast, so every figure is direct-labelled and
+its numbers are tabulated in the source markdown files).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+METRICS = ROOT / "results" / "metrics"
+OUT = ROOT / "results" / "figures"
+
+SURFACE, INK, INK2, MUTED = "#fcfcfb", "#0b0b0b", "#52514e", "#898781"
+GRID, AXIS = "#e1e0d9", "#c3c2b7"
+BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
+BAND = "#f0efec"
+
+plt.rcParams.update(
+    {
+        "figure.facecolor": SURFACE,
+        "axes.facecolor": SURFACE,
+        "savefig.facecolor": SURFACE,
+        "font.family": ["system-ui", "-apple-system", "Helvetica Neue", "Arial", "sans-serif"],
+        "font.size": 10,
+        "text.color": INK,
+        "axes.labelcolor": INK2,
+        "axes.edgecolor": AXIS,
+        "xtick.color": MUTED,
+        "ytick.color": MUTED,
+        "axes.grid": True,
+        "grid.color": GRID,
+        "grid.linewidth": 0.8,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.titlesize": 11,
+        "axes.titlepad": 22,
+        "axes.titleweight": "semibold",
+        "axes.titlelocation": "left",
+        "legend.frameon": False,
+        "lines.linewidth": 2,
+        "lines.solid_capstyle": "round",
+    }
+)
+DOT = {"markersize": 8, "markeredgecolor": SURFACE, "markeredgewidth": 2}
+
+
+def _load(p: Path):
+    return json.loads(p.read_text())
+
+
+def _save(fig, name: str) -> str:
+    OUT.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT / name, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return name
+
+
+def _subtitle(ax, text: str) -> None:
+    ax.text(0, 1.025, text, transform=ax.transAxes, color=INK2, fontsize=9, va="bottom")
+
+
+# ------------------------------------------------------------------------------------------
+def fig_reward_by_rank(diag: dict) -> str:
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    ax.axvspan(6.5, 8.5, color=BAND, zorder=0, lw=0)
+    ax.text(
+        7.5,
+        0.98,
+        "dropped by\nshortest-6",
+        ha="center",
+        va="top",
+        color=INK2,
+        fontsize=8,
+        transform=ax.get_xaxis_transform(),
+    )
+    x = range(1, 9)
+    series = [
+        ("C0 training rollouts (300 groups)", "C0 runs pooled (300 groups)", BLUE),
+        ("Pilot (40 prompts)", "pilot 1.5B T=1.0 (40 prompts)", ORANGE),
+    ]
+    for label, key, color in series:
+        br = diag["reward_by_rank"][key]["by_rank"]
+        m = [b[0] for b in br]
+        lo = [b[0] - b[1] for b in br]
+        hi = [b[2] - b[0] for b in br]
+        off = -0.08 if color == BLUE else 0.08
+        xs = [v + off for v in x]
+        ax.errorbar(
+            xs,
+            m,
+            yerr=[lo, hi],
+            color=color,
+            lw=2,
+            elinewidth=1,
+            capsize=0,
+            marker="o",
+            label=label,
+            **DOT,
+        )
+        d = diag["reward_by_rank"][key]["long2_minus_short6"]
+        ax.text(
+            8.62,
+            m[-1],
+            f"{label.split(' (')[0]}\nLong2−Short6 {100 * d[0]:+.1f} pp\n"
+            f"[{100 * d[1]:+.1f}, {100 * d[2]:+.1f}]",
+            color=INK2,
+            fontsize=7.5,
+            va="center",
+        )
+    ax.set_xticks(list(x))
+    ax.set_xlabel("within-group length rank (1 = shortest of 8)")
+    ax.set_ylabel("reward rate (fraction correct)")
+    ax.set_ylim(0, 1)
+    ax.set_xlim(0.6, 8.5)
+    ax.set_title("Which responses does shortest-6 drop?")
+    _subtitle(ax, "GSM8K, Qwen2.5-1.5B-Instruct, T=1.0; 95% bootstrap CI over groups")
+    ax.legend(loc="lower left", fontsize=8)
+    return _save(fig, "fig1_reward_by_length_rank.png")
+
+
+def fig_matched_cosine() -> str:
+    rnd, short = [], None
+    for d in sorted(METRICS.glob("matched_grpo_gradients_*_lm_head")):
+        s = _load(d / "summary.json")
+        rnd.append(s["random_vs_full"]["cosine"])
+        short = s["shortest_vs_full"]["cosine"]
+    fig, ax = plt.subplots(figsize=(6.4, 2.2))
+    ax.plot(rnd, [1] * len(rnd), "o", color=BLUE, alpha=0.9, **DOT)
+    ax.plot([short], [0], "o", color=ORANGE, **DOT)
+    ax.text(short + 0.01, 0, f"shortest-6  {short:.2f}", va="center", color=INK, fontsize=9)
+    ax.text(
+        min(rnd) - 0.01,
+        1,
+        f"random-6, {len(rnd)} mask seeds  {min(rnd):.2f}–{max(rnd):.2f}",
+        va="center",
+        ha="right",
+        color=INK,
+        fontsize=9,
+    )
+    ax.set_yticks([])
+    ax.set_ylim(-0.8, 1.8)
+    ax.set_xlim(0.3, 1.0)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("cosine with full-group gradient (lm_head subspace)")
+    ax.set_title("Same rollouts, different selection rule")
+    _subtitle(ax, "40 pilot groups, frozen model, kept-mean baseline; finite-sample discrepancy")
+    return _save(fig, "fig2_matched_gradient_cosine.png")
+
+
+def fig_offline_correction() -> str:
+    s = _load(METRICS / "censored_length_km_qwen2.5-1.5b_t1.0_seed42_lm_head" / "summary.json")
+    c = s["comparisons_vs_full_constant"]
+    qd = s["q_diagnostics"]
+    rows = [
+        ("Shortest-6, unweighted", c["shortest_constant"], ""),
+        ("Random-6, unweighted", c["random_constant"], ""),
+        (
+            "Shortest-6 + pooled HT",
+            c["pooled_uncensored_ht"],
+            f"max w {qd['pooled_uncensored']['max_uncapped_weight']:.1f}",
+        ),
+        (
+            "Shortest-6 + censored KM HT",
+            c["censored_km_ht"],
+            f"max w {qd['censored_km']['max_uncapped_weight']:.1f}",
+        ),
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8), sharey=True)
+    for ax, key, xlabel in [
+        (axes[0], "cosine", "cosine with full-group gradient ↑"),
+        (axes[1], "scale_matched_error", "scale-matched relative error ↓"),
+    ]:
+        vals = [r[1][key] for r in rows]
+        y = list(range(len(rows)))[::-1]
+        ax.barh(y, vals, height=0.42, color=BLUE)
+        for yy, v in zip(y, vals, strict=True):
+            ax.text(v + 0.01, yy, f"{v:.2f}", va="center", color=INK, fontsize=8.5)
+        ax.set_xlim(0, 1.12)
+        ax.set_xlabel(xlabel)
+        ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(list(range(len(rows)))[::-1])
+    axes[0].set_yticklabels([r[0] + (f"\n({r[2]})" if r[2] else "") for r in rows], color=INK2)
+    axes[0].set_title("Estimated-q reweighting barely moves the estimate")
+    _subtitle(axes[0], "20 evaluation groups, constant baseline 0.5, lm_head subspace")
+    return _save(fig, "fig3_offline_correction.png")
+
+
+def fig_eps_tradeoff() -> str:
+    short = _load(METRICS / "censored_length_km_qwen2.5-1.5b_t1.0_seed42_lm_head" / "summary.json")[
+        "comparisons_vs_full_constant"
+    ]["shortest_constant"]
+    eps, rms = [], []
+    for e in ("0.2", "0.5", "0.8"):
+        s = _load(
+            METRICS
+            / f"occasional_full_group_eps{e}_qwen2.5-1.5b_t1.0_seed42_lm_head"
+            / "summary.json"
+        )
+        eps.append(float(e))
+        rms.append(s["exact_conditional_rms_relative_error"])
+    kept = [(6 + 2 * e) / 8 for e in eps]
+    fig, ax = plt.subplots(figsize=(6.0, 3.4))
+    ax.plot(kept + [1.0], rms + [0.0], "-o", color=BLUE, label="ε-wait (zero-mean error)", **DOT)
+    for k, r, e in zip(kept, rms, eps, strict=True):
+        ax.text(k + 0.006, r + 0.03, f"ε={e:g}", color=INK2, fontsize=8.5)
+    ax.text(0.965, 0.0, "wait for all (ε=1)", color=INK2, fontsize=8.5, ha="right", va="bottom")
+    ax.plot(
+        [0.75],
+        [short["relative_error"]],
+        "o",
+        color=ORANGE,
+        label="shortest-6 (systematic error)",
+        **DOT,
+    )
+    ax.text(
+        0.756,
+        short["relative_error"] - 0.07,
+        f"{short['relative_error']:.2f}",
+        color=INK2,
+        fontsize=8.5,
+    )
+    ax.set_xlabel("expected fraction of responses waited for (cost proxy)")
+    ax.set_ylabel("relative error vs full-group gradient")
+    ax.set_ylim(0, 1.1)
+    ax.set_xlim(0.72, 1.02)
+    ax.set_title("Occasional full-group waiting: unbiased, but noisy at small ε")
+    _subtitle(ax, "20 groups; ε-wait: exact RMS over wait decisions (independent per-group coins)")
+    ax.legend(loc="upper right", fontsize=8)
+    return _save(fig, "fig4_eps_wait_tradeoff.png")
+
+
+def fig_confirmatory() -> str:
+    comps = _load(METRICS / "gsm8k_confirmatory_paired_comparison_qwen2.5-1.5b_seed42.json")
+    names = {
+        "pretrained": "Pretrained",
+        "shortest6": "Shortest-6",
+        "random6": "Random-6",
+        "occasional_full_group_eps0.5": "ε-wait (ε=0.5)",
+        "full_group": "Full-group",
+    }
+    fig, ax = plt.subplots(figsize=(6.4, 2.9))
+    ax.axvline(0, color=AXIS, lw=1, zorder=1)
+    y = list(range(len(comps)))[::-1]
+    for yy, c in zip(y, comps, strict=True):
+        lo, hi = c["bootstrap_95ci_pp"]
+        ax.plot([lo, hi], [yy, yy], color=BLUE, lw=2, zorder=2)
+        ax.plot([c["delta_pp"]], [yy], "o", color=BLUE, zorder=3, **DOT)
+        ax.text(
+            hi + 0.15,
+            yy,
+            f"{c['delta_pp']:+.2f} [{lo:+.2f}, {hi:+.2f}]",
+            va="center",
+            color=INK2,
+            fontsize=8,
+        )
+    ax.set_yticks(y)
+    ax.set_yticklabels(
+        [f"{names[c['candidate']]} − {names[c['reference']]}" for c in comps], color=INK2
+    )
+    ax.grid(axis="y", visible=False)
+    ax.set_xlim(-4, 4.5)
+    ax.set_xlabel("accuracy difference (percentage points), paired bootstrap 95% CI")
+    ax.set_title("Downstream accuracy: no detectable difference between rules")
+    _subtitle(ax, "1,191 held-out GSM8K questions; 150 training groups per run; one training seed")
+    return _save(fig, "fig5_confirmatory_accuracy.png")
+
+
+def fig_synthetic_bias(syn: dict) -> str:
+    ex = syn["exact_enumeration"]
+    rows = [
+        ("Shortest-6, kept-mean (C1)", "C1 shortest-6, kept-mean /K"),
+        ("Exact-q HT, constant b (C3*)", "C3* exact-q HT, b=0.5 /G"),
+        ("Exact-q HT, weighted LOO", "C3* exact-q, weighted LOO /G"),
+        ("Exact-q HT, HT-LOO", "C3* exact-q, HT-LOO /G"),
+        ("Group-ECDF q, weighted LOO (C3)", "C3 group-ECDF, weighted LOO /G"),
+        ("Exact q capped at 10, b=0 (C4*)", "C4-exact-q cap 10, b=0 /G"),
+        ("ε-wait, marginal π, b=0.5 (C5)", "C5 exact-pi, b=0.5 /G"),
+        ("ε-wait, group-conditional, b=0.5", "C5 group-conditional (online_wait), b=0.5 /G"),
+    ]
+    vals = [ex[k]["rel_bias"] for _, k in rows]
+    fig, ax = plt.subplots(figsize=(6.6, 3.4))
+    y = list(range(len(rows)))[::-1]
+    ax.barh(y, vals, height=0.42, color=BLUE)
+    for yy, v in zip(y, vals, strict=True):
+        ax.text(
+            v + 0.008,
+            yy,
+            "0 (exact)" if v < 1e-9 else f"{100 * v:.1f}%",
+            va="center",
+            color=INK,
+            fontsize=8.5,
+        )
+    ax.set_yticks(y)
+    ax.set_yticklabels([r[0] for r in rows], color=INK2)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlim(0, 0.5)
+    ax.set_xlabel("relative bias ‖E[estimate] − ∇J‖ / ‖∇J‖ (exact)")
+    ax.set_title("SYNTHETIC: which corrections are unbiased?")
+    _subtitle(ax, "exact enumeration, 5-type toy policy, G=8, K=6, ε=0.2; no Monte Carlo noise")
+    return _save(fig, "fig6_synthetic_exact_bias.png")
+
+
+def fig_q_reliability(diag: dict) -> str:
+    cal = diag["calibration"]["C0 full, b=0.5"]
+    fig, ax = plt.subplots(figsize=(4.8, 4.2))
+    ax.plot([0, 1], [0, 1], color=AXIS, lw=1, zorder=1)
+    ax.text(0.03, 0.075, "calibrated", rotation=38, color=MUTED, fontsize=8)
+    for name, label, color in [
+        ("C4 KM (censored)", "C4 censored KM", BLUE),
+        ("pooled uncensored", "pooled uncensored ECDF", ORANGE),
+        ("group ECDF (C3 candidate)", "group ECDF", AQUA),
+    ]:
+        rel = cal[name]["reliability"]
+        xs = [b["mean_q"] for b in rel]
+        ys = [b["kept_rate"] for b in rel]
+        ax.plot(
+            xs,
+            ys,
+            "-o",
+            color=color,
+            label=f"{label}  (E[kept·w]={cal[name]['E_kept_w']:.2f})",
+            **DOT,
+        )
+    ax.set_xlim(0, 1.02)
+    ax.set_ylim(0, 1.05)
+    ax.set_xlabel("estimated keep probability q̂ (bin mean)")
+    ax.set_ylabel("observed keep rate under shortest-6")
+    ax.set_title("Estimated keep probabilities on real lengths")
+    _subtitle(ax, "C0 rollouts, 130 groups after a 20-group warm-up")
+    ax.legend(loc="lower right", fontsize=7.5)
+    return _save(fig, "fig7_q_reliability_real.png")
+
+
+CAPTIONS = {
+    "fig1_reward_by_length_rank.png": (
+        "Reward rate by within-group length rank. In the training rollouts the two responses "
+        "shortest-6 drops (ranks 7–8) are about as often correct as the kept six; in the "
+        "40-prompt pilot they were much less often correct. Source: "
+        "`analysis/real/ROLLOUT_DIAGNOSTICS.md` §1."
+    ),
+    "fig2_matched_gradient_cosine.png": (
+        "Cosine between each rule's gradient and the full-group gradient on the same 40 pilot "
+        "groups (lm_head subspace, frozen model). Finite-sample discrepancy, not population "
+        "bias. Source: `results/metrics/matched_grpo_gradients_*`."
+    ),
+    "fig3_offline_correction.png": (
+        "Offline correction on 20 evaluation groups, constant baseline 0.5. Estimated "
+        "inclusion probabilities give near-uniform weights (max 2.4–3.8), so HT barely changes "
+        "shortest-6. Source: `results/metrics/censored_length_km_*`."
+    ),
+    "fig4_eps_wait_tradeoff.png": (
+        "Occasional full-group waiting (group-conditional weights). Its error is zero-mean and "
+        "scales as √((1−ε)/ε); shortest-6's error is systematic. On 20 groups ε=0.2 is noisier "
+        "than shortest-6 is biased; systematic error adds up across groups and steps, noise "
+        "averages out. Source: `results/metrics/occasional_full_group_eps*`."
+    ),
+    "fig5_confirmatory_accuracy.png": (
+        "Paired bootstrap accuracy differences on 1,191 held-out GSM8K questions. Only "
+        "full-group vs pretrained is distinguishable. One training seed; CIs cover question "
+        "sampling only. Source: `results/metrics/gsm8k_confirmatory_paired_comparison_*`."
+    ),
+    "fig6_synthetic_exact_bias.png": (
+        "SYNTHETIC. Exact relative bias of each estimator in a 5-type toy policy (exact "
+        "enumeration). HT with exact π and a constant baseline is exactly unbiased, as are both "
+        "ε-wait variants; group baselines, plug-in q and caps are not. Source: "
+        "`analysis/toy/FINDINGS_SYNTHETIC.md` §1."
+    ),
+    "fig7_q_reliability_real.png": (
+        "Reliability of estimated keep probabilities on real training lengths. Censored KM "
+        "(C4) is close to calibrated in aggregate; uncensored pooled ECDF produces q̂≈0 for new "
+        "extremes (weights hit the floor); group ECDF is a conditional 0/1 quantity. Source: "
+        "`analysis/real/ROLLOUT_DIAGNOSTICS.md` §3."
+    ),
+}
+
+
+def main() -> None:
+    diag = _load(ROOT / "analysis" / "real" / "ROLLOUT_DIAGNOSTICS.json")
+    syn = _load(ROOT / "analysis" / "toy" / "FINDINGS_SYNTHETIC.json")
+    made = [
+        fig_reward_by_rank(diag),
+        fig_matched_cosine(),
+        fig_offline_correction(),
+        fig_eps_tradeoff(),
+        fig_confirmatory(),
+        fig_synthetic_bias(syn),
+        fig_q_reliability(diag),
+    ]
+    md = [
+        "# Figures",
+        "",
+        "Generated by `analysis/poster/make_figures.py` from committed results. "
+        "Every number shown is tabulated in the cited source file.",
+        "",
+    ]
+    for name in made:
+        md += [f"## {name}", "", f"![{name}]({name})", "", CAPTIONS[name], ""]
+    (OUT / "FIGURES.md").write_text("\n".join(md))
+    print("wrote", ", ".join(made))
+
+
+if __name__ == "__main__":
+    main()
