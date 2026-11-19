@@ -258,17 +258,27 @@ def main() -> None:
             rows = []
             for c0 in range(0, args.samples, args.chunk):
                 n = min(args.chunk, args.samples - c0)
-                with torch.inference_mode():
-                    seqs = model.generate(
-                        ids,
-                        do_sample=True,
-                        num_return_sequences=n,
-                        temperature=args.temperature,
-                        top_p=args.top_p,
-                        top_k=0,
-                        max_new_tokens=args.max_new_tokens,
-                        pad_token_id=pad_id,
-                    )
+                for attempt in range(3):
+                    try:
+                        with torch.inference_mode():
+                            seqs = model.generate(
+                                ids,
+                                do_sample=True,
+                                num_return_sequences=n,
+                                temperature=args.temperature,
+                                top_p=args.top_p,
+                                top_k=0,
+                                max_new_tokens=args.max_new_tokens,
+                                pad_token_id=pad_id,
+                            )
+                        break
+                    except RuntimeError as err:  # MPS: sporadic inf/nan sampling probabilities
+                        if "probability tensor" not in str(err) or attempt == 2:
+                            raise
+                        print(f"resampling chunk {c0} of prompt {pi_} ({err})", flush=True)
+                        torch.manual_seed(args.sample_seed * 100_003 + pi_ + 7919 * (attempt + 1))
+                        if device.type == "mps":
+                            torch.mps.empty_cache()
                 seqs = seqs.cpu()
                 if device.type == "mps":
                     torch.mps.empty_cache()  # 8 GB machines: keep the allocator cache small
@@ -282,6 +292,7 @@ def main() -> None:
                             "prompt_idx": pi_,
                             "dataset_idx": int(ds_idx),
                             "completion_idx": c0 + j,
+                            "generation_attempt": attempt,
                             "length": len(content),
                             "finished_eos": end is not None,
                             "eos_id": None if end is None else gen[end],
