@@ -348,6 +348,70 @@ def fig_q_reliability(diag: dict) -> str:
     return _save(fig, "fig7_q_reliability_real.png")
 
 
+def fig_panel_rmse(panel_dir: Path) -> str | None:
+    f = panel_dir / "summary.json"
+    if not f.exists():
+        return None
+    import numpy as np
+
+    s = _load(f)
+    R = s["rules"]
+    series = [
+        ("Shortest-6 (C1)", "C1 shortest-6, b=0.5", ORANGE),
+        ("Exact-q HT (C3*)", "C3* exact q, b=0.5", BLUE),
+        ("Censored-KM HT, cap 10 (C4)", "C4 KM (window 20 groups), cap 10, b=0.5", AQUA),
+        ("ε-wait 0.2, group-conditional (C5)", "C5 ε=0.2, group-conditional, b=0.5", YELLOW),
+    ]
+    N = np.logspace(0, 4, 200)
+    fig, ax = plt.subplots(figsize=(6.6, 3.8))
+    ref = R["C0 full, b=0.5"]
+    ax.plot(N, np.sqrt(ref["rel_bias"] ** 2 + ref["var1"] / N), color=AXIS, lw=2, zorder=1)
+    ax.text(
+        N[-1] * 1.05,
+        np.sqrt(ref["rel_bias"] ** 2 + ref["var1"] / N[-1]),
+        "full group",
+        color=MUTED,
+        fontsize=8,
+        va="center",
+    )
+    for label, key, color in series:
+        v = R[key]
+        y = np.sqrt(v["rel_bias"] ** 2 + v["var1"] / N)
+        ax.plot(N, y, color=color, label=label)
+        ax.text(
+            N[-1] * 1.05,
+            y[-1],
+            f"{label.split(' (')[0]}  bias {v['rel_bias']:.2f}",
+            color=INK2,
+            fontsize=7.5,
+            va="center",
+        )
+    for n, lab in ((150, "one run here"), (4800, "proposal scale")):
+        ax.axvline(n, color=GRID, lw=1, zorder=0)
+        ax.text(
+            n,
+            0.98,
+            lab,
+            transform=ax.get_xaxis_transform(),
+            color=MUTED,
+            fontsize=7.5,
+            ha="center",
+            va="top",
+        )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("number of independent groups averaged (N)")
+    ax.set_ylabel("relative RMSE vs panel gradient")
+    ax.set_title("Bias does not average out; noise does")
+    _subtitle(
+        ax,
+        f"{s['prompts']} prompts × {s['samples_per_prompt'][0]} responses, frozen "
+        "Qwen2.5-1.5B, LM-head score; RMSE = sqrt(bias² + var/N)",
+    )
+    ax.legend(loc="lower left", fontsize=7.5)
+    return _save(fig, "fig8_panel_rmse_vs_groups.png")
+
+
 CAPTIONS = {
     "fig1_reward_by_length_rank.png": (
         "Reward rate by within-group length rank. In the training rollouts the two responses "
@@ -381,6 +445,12 @@ CAPTIONS = {
         "enumeration). HT with exact π and a constant baseline is exactly unbiased, as are both "
         "ε-wait variants; group baselines, plug-in q and caps are not. Source: "
         "`analysis/toy/FINDINGS_SYNTHETIC.md` §1."
+    ),
+    "fig8_panel_rmse_vs_groups.png": (
+        "Gradient panel (frozen model, many samples per prompt). Relative RMSE of each rule as "
+        "a function of the number of averaged groups N, from its measured bias and per-group "
+        "variance. Biased rules level off at their bias; unbiased rules keep improving. "
+        "Source: `analysis/panel/PANEL_RESULTS_*.md`."
     ),
     "fig7_q_reliability_real.png": (
         "Reliability of estimated keep probabilities on real training lengths. Censored KM "
