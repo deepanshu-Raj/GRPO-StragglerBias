@@ -380,7 +380,7 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
     floor = R["C3* exact q, b=0.5"]["rel_bias"]  # exact-q HT: bias 0 by construction
     ax.axhline(floor, color=MUTED, lw=1, ls=(0, (4, 3)), zorder=0)
     ax.text(
-        1.1, floor * 0.8, f"Monte Carlo floor ({floor:.2f})", color=MUTED, fontsize=7.5, va="top"
+        1.1, floor * 1.1, f"Monte Carlo floor ({floor:.2f})", color=MUTED, fontsize=7.5, va="bottom"
     )
     for label, key, color in series:
         v = R[key]

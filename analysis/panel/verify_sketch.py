@@ -30,6 +30,9 @@ def main() -> None:
     ap.add_argument("panel", type=Path)
     ap.add_argument("--per-prompt", type=int, default=2)
     ap.add_argument("--max-prompts", type=int, default=4)
+    ap.add_argument(
+        "--prompt-ids", type=int, nargs="*", help="check these prompts instead of the first ones"
+    )
     args = ap.parse_args()
     meta = json.loads((args.panel / "meta.json").read_text())
     tok = AutoTokenizer.from_pretrained(meta["model"], revision=meta["revision"])
@@ -44,7 +47,7 @@ def main() -> None:
     done = sorted(
         int(p.stem.split("_")[1]) for p in args.panel.glob("sketch_*.npy") if ".tmp" not in p.name
     )
-    for i in done[: args.max_prompts]:
+    for i in args.prompt_ids if args.prompt_ids else done[: args.max_prompts]:
         rows = [
             json.loads(x) for x in (args.panel / f"responses_{i}.jsonl").read_text().splitlines()
         ]
