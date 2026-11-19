@@ -204,6 +204,8 @@ def exact_eq2(prompts, b=B_CONST, n_boot=2000, seed=0):
         return {
             "rel_bias_G_normalised": float(np.linalg.norm(e - g) / n),
             "cosine_G_normalised": float(e @ g / (np.linalg.norm(e) * n)),
+            "eq2_bias_rel": float(np.linalg.norm(a + c) / n),  # E[q]-normalised Eq. 2 bias
+            "eq2_cosine": float((g + a + c) @ g / (np.linalg.norm(g + a + c) * n)),
             "reward_length_term_rel": float(np.linalg.norm(a) / n),
             "baseline_term_rel": float(np.linalg.norm(c) / n),
             "cos_baseline_term_g": float(c @ g / (np.linalg.norm(c) * n)) if b else None,
@@ -213,7 +215,12 @@ def exact_eq2(prompts, b=B_CONST, n_boot=2000, seed=0):
     out = stats(np.arange(len(prompts)))
     rng = np.random.default_rng(seed + 13)
     boot = [stats(rng.integers(0, len(prompts), len(prompts))) for _ in range(n_boot)]
-    for k in ("rel_bias_G_normalised", "reward_length_term_rel", "baseline_term_rel"):
+    for k in (
+        "rel_bias_G_normalised",
+        "eq2_bias_rel",
+        "reward_length_term_rel",
+        "baseline_term_rel",
+    ):
         vals = [bt[k] for bt in boot]
         out[k + "_ci95"] = [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
     out["mean_q_minus_K_over_G_max"] = float(np.max(np.abs(Eq - K / G)))
@@ -356,9 +363,9 @@ def main() -> None:
         "Norms relative to ‖g‖, 95% CI over prompts. The G-normalised row is the closed form "
         "of the resampled C1 b=0.5 entry above.",
         "",
-        "| b | reward–length term | baseline term | cos(baseline term, g) | "
-        "rel. bias (G-normalised) | cosine (G-normalised) |",
-        "|---:|---|---|---:|---|---:|",
+        "| b | reward–length term | baseline term | cos(baseline term, g) | Eq. 2 bias "
+        "(÷E[q]) | rel. bias (G-normalised) | cosine (G-normalised) |",
+        "|---:|---|---|---:|---|---|---:|",
     ]
 
     def ci(v, k):
@@ -369,7 +376,8 @@ def main() -> None:
         cb = "—" if v["cos_baseline_term_g"] is None else f"{v['cos_baseline_term_g']:.3f}"
         md.append(
             f"| {v['b']:g} | {ci(v, 'reward_length_term_rel')} | {ci(v, 'baseline_term_rel')} | "
-            f"{cb} | {ci(v, 'rel_bias_G_normalised')} | {v['cosine_G_normalised']:.3f} |"
+            f"{cb} | {ci(v, 'eq2_bias_rel')} | {ci(v, 'rel_bias_G_normalised')} | "
+            f"{v['cosine_G_normalised']:.3f} |"
         )
     md.append("")
     (Path(__file__).with_name(f"PANEL_RESULTS_{name}.md")).write_text("\n".join(md))
