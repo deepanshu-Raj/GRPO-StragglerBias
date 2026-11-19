@@ -1,0 +1,61 @@
+"""Checks of analysis/panel/analyze_panel.py on a SYNTHETIC panel with known structure."""
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis" / "panel"))
+from analyze_panel import analyse, load_panel  # noqa: E402
+
+
+def make_panel(tmp: Path, X=8, S=24, D=12, seed=0) -> Path:
+    rng = np.random.default_rng(seed)
+    for i in range(X):
+        L = rng.choice([50, 80, 80, 120, 200, 400], size=S)  # integer lengths with ties
+        r = (rng.random(S) < np.where(L >= 200, 0.2, 0.7)).astype(float)  # long -> wrong
+        base = rng.normal(size=(1, D))
+        # scores correlate with length so selection matters for the gradient
+        s = base + rng.normal(size=(S, D)) + 0.8 * (L[:, None] >= 200) * rng.normal(size=(1, D))
+        np.save(tmp / f"sketch_{i}.npy", s.astype(np.float32))
+        rows = [
+            {"length": int(L[j]), "reward": float(r[j]), "finished_eos": True} for j in range(S)
+        ]
+        (tmp / f"responses_{i}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    return tmp
+
+
+@pytest.fixture(scope="module")
+def results(tmp_path_factory):
+    d = make_panel(tmp_path_factory.mktemp("panel"))
+    return analyse(load_panel(d), R=3000, seed=1, n_boot=50, r_km=150)
+
+
+def test_exact_q_ht_is_unbiased(results):
+    # zero bias by construction; residual is Monte Carlo error from R resampled groups
+    assert results["C3* exact q, b=0.5"]["rel_bias"] < 0.09  # MC floor ~1/sqrt(R)
+    assert results["C5 ε=0.2, marginal π (exact q), b=0.5"]["rel_bias"] < 0.08
+    assert results["C5 ε=0.2, group-conditional, b=0.5"]["rel_bias"] < 0.08
+    assert results["C0 full, b=0.5"]["rel_bias"] < 0.03
+
+
+def test_known_scale_factors(results):
+    gm = results["C0 full, group mean"]
+    assert gm["norm_ratio"] == pytest.approx(7 / 8, abs=0.03)
+    assert gm["cosine"] > 0.999
+    assert results["C0 full, RLOO"]["rel_bias"] < 0.03
+
+
+def test_shortest_k_is_biased_here(results):
+    floor = results["C3* exact q, b=0.5"]["rel_bias"]
+    assert results["C1 shortest-6, b=0.5"]["rel_bias"] > 3 * floor
+    assert results["C1 shortest-6, b=0.5"]["rel_bias"] > 0.1
+
+
+def test_rmse_decreases_with_n(results):
+    for v in results.values():
+        assert (
+            v["rmse_1"] >= v["rmse_20"] >= v["rmse_150"] >= v["rmse_4800"] >= v["rel_bias"] - 1e-12
+        )
