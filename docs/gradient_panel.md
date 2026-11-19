@@ -23,8 +23,8 @@ update, so bias and variance can be reported separately.
 
 ## Run
 
-Local (Apple MPS). On an 8 GB M1 under memory pressure the first 16 prompts took 153 min
-(about 9.6 min per prompt, 4–21 tok/s), so 64 × 32 takes roughly 10 h:
+Local (Apple MPS). On an 8 GB M1 under memory pressure the full 64 × 32 run took about 10 h
+(about 9.6 min per prompt, 4–25 tok/s):
 
 ```bash
 .venv/bin/python analysis/panel/generate_panel.py --prompts 64 --samples 32 --chunk 16 \
@@ -54,8 +54,10 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
 
 * Matmuls against a large transposed matrix, or with operands larger than ~2e7 elements, or
   simply with the model resident in memory, silently returned wrong values. The sketch
-  projections therefore run on CPU in float32. `verify_sketch.py` catches any regression;
-  observed error is 0.3–0.6%, from the fp16 forward pass.
+  projections therefore run on CPU in float32. `verify_sketch.py` catches any regression.
+  Local 64 × 32 run, prompts 0–3, 31, 32, 47, 52 and 63 (two longest responses each), checked
+  with `--prompt-ids`: relative error 0.25–0.73% from the fp16 forward pass, and 7e-6 for the
+  fp32-rescored prompt 31.
 * The allocator cache grew past physical memory during long generations. The script sets
   `PYTORCH_MPS_LOW_WATERMARK_RATIO=0.6` and `PYTORCH_MPS_HIGH_WATERMARK_RATIO=1.0` on macOS.
 * fp16 generation overflows in Qwen2.5 (NaN sampling probabilities), so generation runs in
@@ -63,9 +65,15 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
   weights to fp16 in place (an exact round trip for these checkpoints).
 * Even in bf16, `torch.multinomial` sporadically sees inf/nan probabilities. The script
   re-draws that chunk with a new, logged seed (`generation_attempt` in each response row), up
-  to 10 times per chunk. In the local run (before re-drawing existed) one NaN crashed the
-  process at prompt 5; after it was added, 8 re-draws occurred in prompts 5–16, and prompt 13
-  failed three times in a row, exhausting the original 3-try limit (the run resumes cleanly).
+  to 10 times per chunk. Final tally for the local 64 × 32 run:
+  * 14 chunks (224 of 2,048 responses, in 12 prompts) were saved from their second attempt.
+  * The process crashed four times: once at prompt 5 (before re-drawing existed), at prompts 13
+    and 32 (3-try limit), and at prompt 52 (all 10 tries). Each prompt succeeded on the first
+    try after a restart, so the failures depend on process state, not on the prompt. A
+    restart loop is enough.
+* fp16 scoring overflowed (non-finite hidden states) on every response of prompt 31. Its
+  responses were re-scored on CPU in fp32 with `--device cpu --score-dtype fp32
+  --rescore-nonfinite --no-generate`, which is recorded under `rescored` in meta.json.
   Re-drawing conditions on "no NaN occurred", which is a slight deviation from pure sampling;
   the analysis treats the saved responses as the population, so the estimand is unaffected.
 
