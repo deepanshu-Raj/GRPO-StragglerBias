@@ -75,6 +75,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--sketch-seed", type=int, default=11)
     p.add_argument("--token-chunk", type=int, default=64)
     p.add_argument("--device", default=None)
+    p.add_argument("--gen-dtype", default="auto", choices=["auto", "fp16", "bf16", "fp32"])
     p.add_argument("--score-dtype", default="auto", choices=["auto", "fp16", "bf16", "fp32"])
     p.add_argument("--out", type=Path, required=True)
     p.add_argument(
@@ -167,7 +168,18 @@ def main() -> None:
     # while fp16 scoring matched CPU fp32 autograd to <1%. The checkpoint is bf16, so the
     # in-place bf16 <-> fp16 round trip is exact. On CUDA, score in fp32 (bf16 scoring precision
     # was only measured on MPS, and fp32 fits easily on an L40S); on CPU everything is fp32.
-    gen_dtype = torch.float32 if device.type == "cpu" else torch.bfloat16
+    # On CUDA, bf16 generation only where it is native (compute capability >= 8, e.g. A100);
+    # older GPUs (V100, RTX 6000) generate in fp32 rather than risk fp16 overflow.
+    if args.gen_dtype != "auto":
+        gen_dtype = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[
+            args.gen_dtype
+        ]
+    elif device.type == "cpu":
+        gen_dtype = torch.float32
+    elif device.type == "cuda" and torch.cuda.get_device_capability(device)[0] < 8:
+        gen_dtype = torch.float32
+    else:
+        gen_dtype = torch.bfloat16
     score_dtype = {
         "auto": {"mps": torch.float16, "cuda": torch.float32}.get(device.type, gen_dtype),
         "fp16": torch.float16,
