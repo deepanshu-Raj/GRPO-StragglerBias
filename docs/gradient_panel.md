@@ -36,7 +36,7 @@ Cronus (L40S, full 128 × 64, 2048-token cap; same `.venv` as EXP.md):
 measured; the job is resumable, so resubmit if it hits the 6 h limit. On CUDA the score is
 computed in fp32 by default.
 
-RCC Midway3 (`--account=cmsc35428`, partition `gpu`, A100 or RTX 6000). Compute nodes have
+RCC Midway3 (`--account=cmsc35428`, partition `gpu`, RTX 6000; the account's access to `gpu` was checked with `sbatch --test-only`). Compute nodes have
 no internet, so set up once on a login node, with the repo cloned on scratch:
 
 ```bash
