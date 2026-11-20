@@ -36,6 +36,34 @@ Cronus (L40S, full 128 × 64, 2048-token cap; same `.venv` as EXP.md):
 measured; the job is resumable, so resubmit if it hits the 6 h limit. On CUDA the score is
 computed in fp32 by default.
 
+RCC Midway3 (`--account=cmsc35428`, partition `gpu`, A100 or RTX 6000). Compute nodes have
+no internet, so set up once on a login node, with the repo cloned on scratch:
+
+```bash
+ssh <CNetID>@midway3.rcc.uchicago.edu
+cd /scratch/midway3/$USER
+git clone https://github.com/deepanshu-Raj/GRPO-StragglerBias.git && cd GRPO-StragglerBias
+git checkout aniket/gradient-panel
+bash slurm/rcc_setup.sh               # Python 3.12 env on scratch + offline model/GSM8K cache
+sbatch slurm/gradient_panel_rcc.sbatch
+squeue -u $USER                       # monitor; logs in logs/sbatch/
+```
+
+The job generates, verifies the sketches and runs the analysis. Then copy the two small result
+files back (from the laptop):
+
+```bash
+scp -r <CNetID>@midway3.rcc.uchicago.edu:/scratch/midway3/<CNetID>/GRPO-StragglerBias/results/metrics/gradient_panel_qwen1.5b_p128_s64 results/metrics/
+scp <CNetID>@midway3.rcc.uchicago.edu:/scratch/midway3/<CNetID>/GRPO-StragglerBias/analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md analysis/panel/
+```
+
+On A100 the job generates in bf16; on RTX 6000 (no native bf16) in fp32. Scoring is fp32 on
+CUDA. The sbatch fails fast if the GPU architecture is missing from the PyTorch build. The
+account and partition follow the RCC docs; whether `cmsc35428` may use `gpu` was not checked
+(`rcchelp sinfo` or `sacctmgr list assoc account=cmsc35428 format=Partition` on a login node
+tells you). Runtime is unmeasured; the 12 h limit is below the partition's 36 h maximum, and
+the job resumes if resubmitted.
+
 Both runs are resumable. The sketches go to `data/` (gitignored, about 33 KB per response),
 so commit only the summary.
 
