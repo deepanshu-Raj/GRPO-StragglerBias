@@ -5,14 +5,16 @@
 # Submit from the repo root:  sbatch slurm/gradient_panel_rcc.sbatch
 # Resumable: if it hits the time limit, resubmit and it continues where it stopped.
 #
-# GPU: A100 (bf16 generation) or RTX 6000 (no native bf16, so fp32 generation; fits in 24 GB).
-# V100 is excluded only because the cu128 PyTorch wheel's V100 support was not checked; the
-# check below fails fast if the GPU is unsupported.
+# GPU: RTX 6000 (no native bf16, so fp32 generation; fits in 24 GB). RCC rejects OR'd
+# constraints ("a100|rtx6000": Access/permission denied), so one type is pinned; on 2026-11-20
+# the RTX 6000 nodes had the earliest start. For the single A100 node use --constraint=a100
+# (bf16 generation). V100 is avoided only because the cu128 wheel's V100 support was not
+# checked; the check below fails fast if the GPU is unsupported.
 #SBATCH --job-name=grad-panel
 #SBATCH --account=cmsc35428
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:1
-#SBATCH --constraint=a100|rtx6000
+#SBATCH --constraint=rtx6000
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
