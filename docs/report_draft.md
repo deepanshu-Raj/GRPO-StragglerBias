@@ -24,19 +24,86 @@ shortest-6's bias after about 80 groups. No wall-clock savings are measured: all
 
 ## 1. Introduction
 
-* Long-tailed rollout lengths and synchronous GRPO; the K-of-G shortcut (proposal §1).
-* The K-sync assumption that runtime is independent of the gradient fails because runtime
-  ≈ length.
-* Contributions:
-  1. exact keep probabilities and bias decomposition, including token-count ties;
-  2. conditions for unbiased correction, and three failure modes;
-  3. a group-conditional ε-wait estimator that needs no keep-probability model;
-  4. GSM8K measurements on matched rollouts, a gradient panel, and training runs.
+Group Relative Policy Optimization (GRPO; Shao et al., 2024) samples a group of G responses
+for each prompt and computes advantages relative to the group. The step cannot finish until
+the last response has finished decoding. Response lengths are long-tailed, so a few long
+responses decide how long each step takes. An obvious shortcut is the K-sync idea from
+distributed SGD (Chen et al., 2016; Dutta et al., 2018): keep the first K responses that
+finish and drop the rest.
+
+The analysis behind K-sync SGD assumes that how fast a worker finishes is independent of what
+it computed. That assumption fails for rollouts. A slow response is a long response, and
+length is related both to whether the answer is correct and to the direction of the
+response's score ∇log π. Dropping the slowest responses therefore selects on the quantity
+being estimated. The resulting bias is easy to miss: the kept responses look like a normal,
+slightly smaller batch. On our matched GSM8K rollouts, shortest-6 changes the mean reward of
+the kept set by only −0.03 pp, yet its gradient has cosine 0.56 with the full-group gradient,
+against 0.88–0.95 for keeping a random 6 (section 5.2).
+
+We study this shortcut by generating all G responses and applying each dropping rule inside
+the loss. We therefore always know what the full-group update would have been, and can
+measure the bias directly rather than infer it from final accuracy. Our contributions are:
+
+1. **Exact keep probabilities and a bias decomposition.** Under shortest-K, a response's keep
+   probability q is a binomial tail in its length quantile, with an exact multinomial version
+   for token-count ties. The bias splits into a reward–length term and a baseline term. The
+   baseline term is not harmless: with a positive constant baseline it pushes probability
+   toward responses that are rarely kept (section 3).
+2. **When reweighting works, and three ways it fails.** Horvitz–Thompson (HT) weighting by
+   1/q is unbiased only with a constant baseline, the true marginal q, positive keep
+   probabilities and a constant denominator. A weighted leave-one-out baseline reintroduces
+   bias. Exact 1/q weights have infinite variance. Keep probabilities estimated from
+   censored, pooled lengths are miscalibrated, and capping the weights adds bias (section 3).
+3. **A group-conditional ε-wait estimator.** In a random fraction ε of steps, the step waits
+   for every response, and the would-be-dropped responses of those steps are weighted by 1/ε.
+   This estimator is unbiased given the group and needs no model of q.
+4. **Measurements on GSM8K with Qwen2.5-1.5B-Instruct:**
+   * matched-rollout comparisons;
+   * a gradient panel that measures each rule's bias and variance separately, against a known
+     population;
+   * training runs with paired evaluation;
+   * a simulation of the possible time savings, reported separately from any measurement.
 
 ## 2. Related work
 
-Reuse the proposal paragraph (stragglers in distributed SGD; length effects in reasoning RL;
-long-tail rollout systems; selection-bias correction).
+**Stragglers in distributed SGD.** Synchronous SGD with backup workers drops the slowest
+gradients at every step (Chen et al., 2016). Dutta et al. (2018) analyse the error–runtime
+trade-off of K-sync and K-async SGD. Both assume runtimes independent of the gradients, which
+is the assumption that fails here.
+
+**Response length in RL for reasoning.** With GRPO, response length tends to grow as
+reasoning improves (DeepSeek-AI, 2025). Dr. GRPO (Liu et al., 2025) identifies a different
+length bias, coming from per-response length and standard-deviation normalisation; we train
+with its loss to keep that bias out. DAPO (Yu et al., 2025) masks truncated over-long samples,
+which is itself a length-dependent filter.
+
+**Systems for long-tail rollouts.** Several systems avoid discarding stragglers:
+* Kimi k1.5 continues unfinished rollouts in later iterations (Kimi Team, 2025).
+* APRIL over-provisions requests, stops once enough responses are done, and recycles the rest
+  (Zhou et al., 2025).
+* RollPacker moves long-tail prompts into separate rounds (Gao et al., 2025).
+* TailSieve routes likely tails using partial rollouts (Xu et al., 2026).
+* Straggler-aware group sizing adapts G online (Khan et al., 2026).
+
+DARTS goes the other way and selects by length on purpose. It keeps trajectories that push
+the model toward concise answers, and reports that the length–correctness relation varies
+across prompts (Wang et al., 2026). Fully asynchronous systems such as AReaL (Fu et al., 2025)
+and SAO (Hou et al., 2026) stop waiting and train on stale rollouts instead. There,
+heavy-tailed importance weights become the main problem (Huang et al., 2026), and GMC-GRPO
+analyses the trade-off between second moment and clipping bias (He et al., 2026). A recent
+survey notes that truncation, filtering and trajectory selection can change the objective
+being optimised. It recommends comparing against random controls that remove the same amount
+of work (Gholipour et al., 2026), which is the role of our random-6 condition.
+
+**Correcting selection bias.** Inverse-probability weighting is unbiased when inclusion
+probabilities are known (Horvitz and Thompson, 1952). Truncated importance sampling trades
+bias for variance (Ionides, 2008). Dropped responses are right-censored lengths, which makes
+Kaplan–Meier estimation a natural way to estimate keep probabilities (Kaplan and Meier, 1958).
+
+**Gap.** Existing systems either avoid dropping stragglers, by recycling or deferring them, or
+select by length deliberately. We are not aware of work that measures the gradient bias of
+simply keeping the first K of G, explains its direction, or corrects it at the estimator
+level.
 
 ## 3. Theory (docs/derivation.md)
 
@@ -83,7 +150,7 @@ errors must be scale-matched or reported alongside cosine. [derivation §9]
 
 ## 4. Experimental setup
 
-* **Model and data:** Qwen2.5-1.5B-Instruct (pinned revision), GSM8K, P2 prompt with one
+* **Model and data:** Qwen2.5-1.5B-Instruct (Qwen Team, 2024; pinned revision), GSM8K (Cobbe et al., 2021), P2 prompt with one
   worked example, T = 1.0, top-p = 0.95, binary correctness reward.
 * **Training:** Dr. GRPO (constant G = 8 denominator; dropped rows kept with zero
   advantage), 150 optimizer steps with one prompt each, lr 1e-6, seed 42, 2048-token cap, one
@@ -245,3 +312,30 @@ replication. [`analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md`,
 `pytest -q` (fast), `pytest -m slow`, `analysis/toy/run_findings.py`,
 `analysis/real/rollout_diagnostics.py`, `analysis/panel/{generate,verify_sketch,analyze}_panel.py`,
 `analysis/poster/make_figures.py`, and Deepanshu's `scripts/` (EXP.md).
+
+## References
+
+* J. Chen, X. Pan, R. Monga, S. Bengio, R. Jozefowicz. Revisiting distributed synchronous SGD. arXiv:1604.00981, 2016.
+* K. Cobbe et al. Training verifiers to solve math word problems. arXiv:2110.14168, 2021.
+* DeepSeek-AI. DeepSeek-R1: Incentivizing reasoning capability in LLMs via reinforcement learning. arXiv:2501.12948, 2025.
+* S. Dutta, G. Joshi, S. Ghosh, P. Dube, P. Nagpurkar. Slow and stale gradients can win the race: Error-runtime trade-offs in distributed SGD. AISTATS, 2018. arXiv:1803.01113.
+* W. Fu et al. AReaL: A large-scale asynchronous reinforcement learning system for language reasoning. arXiv:2505.24298, 2025.
+* W. Gao et al. RollPacker: Mitigating long-tail rollouts for fast, synchronous RL post-training. arXiv:2509.21009, 2025.
+* N. Gholipour et al. Rollout efficiency in reinforcement learning for reasoning large language models: A taxonomy and future directions. arXiv:2609.25463, 2026.
+* Q. He, R. Jin, J. Luo, S. Zou, Y. Liang. Asynchronous LLM post-training: Group-mass capping and convergence analysis. arXiv:2610.01896, 2026.
+* D. G. Horvitz, D. J. Thompson. A generalization of sampling without replacement from a finite universe. JASA, 47(260):663–685, 1952.
+* Z. Hou, Y. Li, J. Tang, Y. Dong. Single-rollout asynchronous optimization for agentic reinforcement learning. arXiv:2607.07508, 2026.
+* L. J. Huang, Z. Zhang, Q. Hu, S. Yang, S. Han. Stable asynchrony: Variance-controlled off-policy RL for LLMs. arXiv:2602.17616, 2026.
+* E. L. Ionides. Truncated importance sampling. J. Comput. Graph. Stat., 17(2):295–311, 2008.
+* E. L. Kaplan, P. Meier. Nonparametric estimation from incomplete observations. JASA, 53(282):457–481, 1958.
+* A. A. Khan et al. Faster synchronous on-policy RL via straggler-aware group sizing. arXiv:2606.02218, 2026.
+* Kimi Team. Kimi k1.5: Scaling reinforcement learning with LLMs. arXiv:2501.12599, 2025.
+* Z. Liu et al. Understanding R1-Zero-like training: A critical perspective. arXiv:2503.20783, 2025.
+* Qwen Team. Qwen2.5 technical report. arXiv:2412.15115, 2024.
+* Z. Shao et al. DeepSeekMath: Pushing the limits of mathematical reasoning in open language models. arXiv:2402.03300, 2024.
+* Y. Wang et al. DARTS: Distribution-aware active rollout trajectory shaping for accelerating LLM reinforcement learning. arXiv:2605.30859, 2026.
+* T. Xu et al. TailSieve: Partial-rollout-guided tail routing for LLM rollouts. arXiv:2608.22788, 2026.
+* Q. Yu et al. DAPO: An open-source LLM reinforcement learning system at scale. arXiv:2503.14476, 2025.
+* Y. Zhou et al. APRIL: Active partial rollouts in reinforcement learning to tame long-tail generation. arXiv:2509.18521, 2025.
+
+References copied verbatim from the proposal (`proposal.pdf`); not re-checked against the sources.
