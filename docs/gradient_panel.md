@@ -36,8 +36,11 @@ Cronus (L40S, full 128 × 64, 2048-token cap; same `.venv` as EXP.md):
 measured; the job is resumable, so resubmit if it hits the 6 h limit. On CUDA the score is
 computed in fp32 by default.
 
-RCC Midway3 (`--account=cmsc35428`, partition `gpu`, RTX 6000; the account's access to `gpu` was checked with `sbatch --test-only`). Compute nodes have
-no internet, so set up once on a login node, with the repo cloned on scratch:
+RCC Midway3 (`--account=cmsc35428`, partition `gpu`, RTX 6000). This is where the 128 × 64
+panel was run (job 63626885, 2026-11-20). Compute nodes have no internet, so set up once on a
+login node, with the repo cloned on scratch. The repo is private: if `git clone` asks for
+credentials, copy it over instead (`git bundle create /tmp/repo.bundle --all` on the laptop,
+`scp` it, then `git clone repo.bundle`).
 
 ```bash
 ssh <CNetID>@midway3.rcc.uchicago.edu
@@ -58,11 +61,16 @@ scp <CNetID>@midway3.rcc.uchicago.edu:/scratch/midway3/<CNetID>/GRPO-StragglerBi
 ```
 
 On A100 the job generates in bf16; on RTX 6000 (no native bf16) in fp32. Scoring is fp32 on
-CUDA. The sbatch fails fast if the GPU architecture is missing from the PyTorch build. The
-account and partition follow the RCC docs; whether `cmsc35428` may use `gpu` was not checked
-(`rcchelp sinfo` or `sacctmgr list assoc account=cmsc35428 format=Partition` on a login node
-tells you). Runtime is unmeasured; the 12 h limit is below the partition's 36 h maximum, and
-the job resumes if resubmitted.
+CUDA. The sbatch fails fast if the GPU architecture is missing from the PyTorch build.
+RCC rejects OR'd constraints (`--constraint="a100|rtx6000"` gave "Access/permission denied";
+`sbatch --test-only` isolates this), so the sbatch pins `rtx6000`.
+
+Measured on one Quadro RTX 6000 (driver 535.216.03, torch 2.9.1+cu128, fp32): generation
+329 min for 128 × 64 (about 2.6 min per prompt, 27–490 s depending on response lengths), 5 h
+45 min for the whole job including verification and analysis. No chunk needed a re-draw and
+no score was non-finite. Sketch check (prompts 0, 1, 63, 64, 126, 127, two responses each):
+worst relative error 8.9 × 10⁻⁶. The 276 MB of sketches stay on scratch
+(`data/panel/qwen1.5b_p128_s64`).
 
 Both runs are resumable. The sketches go to `data/` (gitignored, about 33 KB per response),
 so commit only the summary.
@@ -110,5 +118,7 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
 * Frozen pretrained policy.
 * Only the LM-head score.
 * The population is the S sampled responses per prompt.
-* A 1,024-token cap in the local run (the longest training response was 1,047 tokens).
-* One panel.
+* A 1,024-token cap in the local run (the longest training response was 1,047 tokens); the
+  RCC run uses 2,048 as in training.
+* One model and one prompt draw: the 64 × 32 run's prompts are the first 64 of the 128 × 64
+  run's, so the two panels are not independent replications.
