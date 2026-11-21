@@ -1,6 +1,6 @@
 # Gradient panel results: `qwen1.5b_p64_s32`
 
-Qwen/Qwen2.5-1.5B-Instruct (rev `989aa798`), frozen. 64 GSM8K train prompts × 32 responses (T=1.0, top-p=0.95, cap 1024), LM-head score sketched to 8192 dims. 20000 groups of 8 resampled per prompt (with replacement). Reward rate 0.387; mean length 160; truncated 1.3%; prompts with mixed rewards 61/64. Longest quarter of each prompt's responses minus the rest: -9.2 pp reward.
+Qwen/Qwen2.5-1.5B-Instruct (rev `989aa798`), frozen. 64 GSM8K train prompts × 32 responses (T=1.0, top-p=0.95, repetition penalty 1.1 (model default, not recorded); training samples with 1.0, cap 1024), LM-head score sketched to 8192 dims. 20000 groups of 8 resampled per prompt (with replacement). Reward rate 0.387; mean length 160; truncated 1.3%; prompts with mixed rewards 61/64. Longest quarter of each prompt's responses minus the rest: -9.2 pp reward.
 
 Bias is measured against each prompt's own response distribution, so exact-q HT has zero bias by construction; its measured value is the Monte Carlo floor (0.039; independent seed 0.034).
 

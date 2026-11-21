@@ -59,7 +59,7 @@ REVISIONS = {  # pinned, as in scripts/pilot_generation.py
 }
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
     p.add_argument("--prompts", type=int, default=128)
@@ -68,6 +68,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-new-tokens", type=int, default=2048)
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--top-p", type=float, default=0.95)
+    p.add_argument(
+        "--repetition-penalty",
+        type=float,
+        default=1.0,
+        help="1.0 = TRL GRPOConfig default, i.e. what training samples with. Must be passed\n"
+        "explicitly: generate() otherwise takes 1.1 from Qwen's generation_config.json.",
+    )
     p.add_argument("--d1", type=int, default=64, help="sketch dim on the hidden side")
     p.add_argument("--d2", type=int, default=128, help="sketch dim on the vocab side")
     p.add_argument("--prompt-seed", type=int, default=2026)
@@ -85,7 +92,28 @@ def parse_args() -> argparse.Namespace:
         "with --device cpu --score-dtype fp32. Recorded under meta.json 'rescored'.",
     )
     p.add_argument("--no-generate", action="store_true", help="skip prompts without responses")
-    return p.parse_args()
+    return p.parse_args(argv)
+
+
+# Panels written before --repetition-penalty existed did not record it; generate() then used
+# the model's generation_config.json value (1.1 for Qwen2.5-Instruct; checked with
+# transformers 5.22.2, GenerationMixin._prepare_generation_config).
+LEGACY_META = {"repetition_penalty": 1.1, "min_p": None}
+
+
+def sampling_kwargs(args: argparse.Namespace) -> dict:
+    """Every sampling parameter TRL 1.17.1 sets for training (grpo_trainer.py:1218-1230).
+
+    All are explicit, so nothing is inherited from the checkpoint's generation_config.json.
+    """
+    return {
+        "do_sample": True,
+        "temperature": args.temperature,
+        "top_p": args.top_p,
+        "top_k": 0,
+        "min_p": None,
+        "repetition_penalty": args.repetition_penalty,
+    }
 
 
 MAX_GEN_ATTEMPTS = 10  # per chunk; MPS NaN sampling recurs more often on long prompts
@@ -218,6 +246,8 @@ def main() -> None:
         "temperature": args.temperature,
         "top_p": args.top_p,
         "top_k": 0,
+        "min_p": None,
+        "repetition_penalty": args.repetition_penalty,
         "max_new_tokens": args.max_new_tokens,
         "d1": args.d1,
         "d2": args.d2,
@@ -244,6 +274,8 @@ def main() -> None:
             "samples",
             "temperature",
             "top_p",
+            "repetition_penalty",
+            "min_p",
             "max_new_tokens",
             "d1",
             "d2",
@@ -251,7 +283,7 @@ def main() -> None:
             "sample_seed",
             "sketch_seed",
         )
-        if any(old[k] != meta[k] for k in keys):
+        if any(old.get(k, LEGACY_META.get(k)) != meta[k] for k in keys):
             raise SystemExit("existing panel has a different configuration; use a new --out")
     else:
         meta_path.write_text(json.dumps(meta, indent=1))
@@ -290,11 +322,8 @@ def main() -> None:
                         with torch.inference_mode():
                             seqs = model.generate(
                                 ids,
-                                do_sample=True,
+                                **sampling_kwargs(args),
                                 num_return_sequences=n,
-                                temperature=args.temperature,
-                                top_p=args.top_p,
-                                top_k=0,
                                 max_new_tokens=args.max_new_tokens,
                                 pad_token_id=pad_id,
                             )

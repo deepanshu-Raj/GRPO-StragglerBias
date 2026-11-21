@@ -31,7 +31,10 @@ source env/cluster.sh
 export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-OUT=data/panel/qwen1.5b_p128_s64
+# rp1 = repetition penalty 1.0, as in training (TRL). The first run (qwen1.5b_p128_s64, job
+# 63626885) inherited 1.1 from Qwen's generation_config.json; it is re-analysed below so its
+# summary records that.
+OUT=data/panel/qwen1.5b_p128_s64_rp1
 echo "Job ${SLURM_JOB_ID} on $(hostname) at $(date -u); commit $(git rev-parse --short HEAD)"
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 python - <<'EOF'
@@ -48,10 +51,11 @@ EOF
 python -u analysis/panel/generate_panel.py \
   --model Qwen/Qwen2.5-1.5B-Instruct \
   --prompts 128 --samples 64 --chunk 64 \
-  --max-new-tokens 2048 \
+  --max-new-tokens 2048 --repetition-penalty 1.0 \
   --out "$OUT"
 
 python -u analysis/panel/verify_sketch.py "$OUT" --prompt-ids 0 1 63 64 126 127
 python -u analysis/panel/analyze_panel.py "$OUT"
-echo "Done at $(date -u). Copy back: results/metrics/gradient_panel_qwen1.5b_p128_s64/ and"
-echo "analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md"
+[ -d data/panel/qwen1.5b_p128_s64 ] && python -u analysis/panel/analyze_panel.py data/panel/qwen1.5b_p128_s64
+echo "Done at $(date -u). Copy back results/metrics/gradient_panel_qwen1.5b_p128_s64{,_rp1}/ and"
+echo "analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64{,_rp1}.md"

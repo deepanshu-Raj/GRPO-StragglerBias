@@ -7,6 +7,8 @@
   32
  ],
  "max_new_tokens": 1024,
+ "repetition_penalty": 1.1,
+ "repetition_penalty_recorded": false,
  "sketch_dim": 8192,
  "resamples_per_prompt": 20000,
  "seed": 0,

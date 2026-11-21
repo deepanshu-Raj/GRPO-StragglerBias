@@ -282,6 +282,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     meta = json.loads((args.panel / "meta.json").read_text())
+    # Not recorded before generate_panel.py passed it explicitly; generate() then used the
+    # checkpoint's generation_config.json value (1.1). Training (TRL) samples with 1.0.
+    rep_pen = meta.get("repetition_penalty", 1.1)
     prompts = load_panel(args.panel)
     name = args.panel.name
     res = analyse(prompts, args.resamples, args.seed)
@@ -300,6 +303,8 @@ def main() -> None:
         "prompts": len(prompts),
         "samples_per_prompt": sorted(set(S_per)),
         "max_new_tokens": meta["max_new_tokens"],
+        "repetition_penalty": rep_pen,
+        "repetition_penalty_recorded": "repetition_penalty" in meta,
         "sketch_dim": meta["d1"] * meta["d2"],
         "resamples_per_prompt": args.resamples,
         "seed": args.seed,
@@ -324,7 +329,10 @@ def main() -> None:
         f"# Gradient panel results: `{name}`",
         "",
         f"{meta['model']} (rev `{meta['revision'][:8]}`), frozen. {len(prompts)} GSM8K train "
-        f"prompts × {S_per[0]} responses (T={meta['temperature']}, top-p={meta['top_p']}, cap "
+        f"prompts × {S_per[0]} responses (T={meta['temperature']}, top-p={meta['top_p']}, "
+        f"repetition penalty {rep_pen:g}"
+        f"{'' if 'repetition_penalty' in meta else ' (model default, not recorded)'}"
+        f"{'' if rep_pen == 1.0 else '; training samples with 1.0'}, cap "
         f"{meta['max_new_tokens']}), LM-head score sketched to {meta['d1'] * meta['d2']} dims. "
         f"{args.resamples} groups of 8 resampled per prompt (with replacement). Reward rate "
         f"{summary['reward_rate']:.3f}; mean length {summary['mean_length']:.0f}; truncated "

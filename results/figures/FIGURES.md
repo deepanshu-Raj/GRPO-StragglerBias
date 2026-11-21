@@ -60,4 +60,4 @@ Gradient panel (frozen model, many samples per prompt). Relative RMSE of each ru
 
 ![fig10_panel_eq2_terms.png](fig10_panel_eq2_terms.png)
 
-Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term −b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term dominates and points away from g. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`.
+Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term −b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term dominates and points away from g; with b = 0 the bias is the reward–length term alone. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`.
