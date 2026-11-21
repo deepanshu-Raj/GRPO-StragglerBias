@@ -67,17 +67,18 @@ error is systematic.
 
 ## 5b. Gradient panel: bias measured directly
 
-64 prompts × 32 responses from the frozen model. Groups of 8 are resampled from each prompt's
-responses, so the true expected gradient g and the exact q are known.
-* **Shortest-6 with b = 0.5 is biased by 1.01‖g‖**, and its expected update is nearly
-  orthogonal to g (cosine 0.15).
-* **Most of that is the baseline term (1.46‖g‖).** It points against g (cosine −0.93). The
-  reward–length term alone is 0.50‖g‖.
-* **ε-wait is unbiased** within Monte Carlo error (≤ 0.013). From about 60 groups on, its
+128 prompts × 64 responses from the frozen model (a 64 × 32 run agrees). Groups of 8 are
+resampled from each prompt's responses, so the true expected gradient g and the exact q are
+known.
+* **Shortest-6 with b = 0.5 is biased by 1.00‖g‖**, and its expected update is nearly
+  orthogonal to g (cosine 0.16).
+* **Most of that is the baseline term (1.52‖g‖).** It points against g (cosine −0.96). The
+  reward–length term alone is 0.57‖g‖.
+* **ε-wait is unbiased** within Monte Carlo error (≤ 0.010). From about 80 groups on, its
   RMSE is below shortest-6's.
-* **Exact 1/q weights are unbiased but very noisy.** Their variance is 51× shortest-6's, so
-  they win only after about 1,500 groups.
-* **Capping at 10 adds 0.51 of bias**, more than estimating q with KM does.
+* **Exact 1/q weights are unbiased but very noisy.** Their variance is 190× shortest-6's (and
+  grows with responses per prompt), so they win only after about 6,400 groups.
+* **Capping at 10 adds 0.55 of bias**; estimating q with KM adds none detectable on top.
 
 **Figures:** fig8 (RMSE vs number of groups); fig10 (the two terms of the bias).
 
@@ -117,12 +118,11 @@ Proxy: decode iterations per step = slowest prompt's 6th (vs 8th) shortest respo
    no q.
 4. Measure bias with many samples per prompt (gradient panel), not with one realized batch:
    on matched rollouts shortest-6 looked close to full-group (cosine 0.84), but its expected
-   update is nearly orthogonal to the true gradient (0.15).
+   update is nearly orthogonal to the true gradient (0.16).
 
 ## Limitations
 
 * One model (Qwen2.5-1.5B-Instruct), one training seed, 150 groups per run.
-* LM-head gradients only; the panel uses a frozen model, 32 responses per prompt and a
-  1,024-token cap.
+* LM-head gradients only; the panel uses a frozen model and 64 responses per prompt.
 * All 8 responses were generated in every condition, so **no time savings are measured or
   claimed**.

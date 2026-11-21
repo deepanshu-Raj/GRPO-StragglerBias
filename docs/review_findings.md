@@ -98,35 +98,39 @@ The bottleneck is the estimand and statistical power, not model size.
 review. Tipireddy handles poster layout and the methods/setup text. Deepanshu handles the
 experiments panel text, and the gradient panel run if we do it.
 
-## 7. Gradient panel results (2026-11-19)
+## 7. Gradient panel results (2026-11-19, 128 × 64 added 2026-11-20)
 
-Run locally (64 prompts × 32 responses, 1,024-token cap, frozen model; the 128 × 64 version is
-`slurm/gradient_panel.sbatch` for Cronus). Full table:
-`analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`; figures fig8 and fig10.
+Full panel on RCC (128 prompts × 64 responses, 2,048-token cap, frozen model, RTX 6000):
+`analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md`. The earlier local run (64 × 32, 1,024
+cap, the first 64 of the same prompts) is `analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`;
+its numbers are in brackets. Figures fig8 and fig10 use the 128 × 64 panel.
 
 1. **Shortest-6 with Deepanshu's confirmatory baseline (b = 0.5) is strongly biased.**
-   * Relative bias 1.01 [0.80, 1.23]; cosine with the true expected gradient 0.15.
-   * The closed form of Eq. 2 with exact q gives the same number (1.005).
-   * The baseline term (1.46‖g‖, cosine −0.93 with g) dominates the reward–length term
-     (0.50‖g‖).
+   * Relative bias 1.00 [0.84, 1.20] (1.01); cosine with the true expected gradient 0.16 (0.15).
+   * The closed form of Eq. 2 with exact q gives the same number (1.004).
+   * The baseline term (1.52‖g‖, cosine −0.96 with g) dominates the reward–length term
+     (0.57‖g‖).
    * So the matched-rollout cosine of 0.84 (EXP.md) understates the problem: it compares two
      estimates that share the same responses.
-2. **With the group/kept-mean baseline**, shortest-6's bias is 0.66 (cosine 0.92), and most of
-   it is direction (scale-matched error 0.38).
+2. **With the group/kept-mean baseline**, shortest-6's bias is 0.73 (0.66), cosine 0.94, and
+   most of it is direction (scale-matched error 0.34).
 3. **Random-6 and full-group only rescale the gradient**, by exactly the predicted factors (5/8
    or 3/4 for random-6, 7/8 for full-group with a group-mean baseline). Scale-matched errors
-   are ≤ 0.007.
+   are ≤ 0.005.
 4. **Corrections on real gradients:**
-   * exact-q HT is unbiased but has per-group variance 51× shortest-6's;
-   * weighted LOO adds bias (0.13);
-   * cap 10 adds 0.51; KM q adds a little more (0.61 in total).
+   * exact-q HT is unbiased but has per-group variance 190× shortest-6's (51× at 32
+     responses per prompt: it grows with the sample, as infinite-variance 1/q predicts);
+   * weighted LOO adds bias (0.16; 0.13);
+   * cap 10 adds 0.55 (0.51); KM q adds nothing detectable on top at 128 × 64 (0.52), a
+     little at 64 × 32 (0.61).
 5. **ε-wait (both variants) is unbiased within Monte Carlo error.** With ε = 0.5 it beats
-   shortest-6 (b = 0.5) in RMSE after about 60 averaged groups, and it beats C4 KM at every N.
-6. **Power.** At 150 groups every rule's relative RMSE is ≥ 0.45, which explains why the
-   training comparison cannot separate rules (5.5 of the report).
+   shortest-6 (b = 0.5) in RMSE after about 80 (60) averaged groups, and C4 KM at every N.
+6. **Power.** At 150 groups every rule's relative RMSE is ≥ 0.48 (0.45), which explains why
+   the training comparison cannot separate rules (5.5 of the report).
 
 **Cost vs the §5 estimate.** The 8 GB M1 took about 9.6 min per prompt (32 responses) under
 memory pressure, about 10 h in total. MPS issues (NaN sampling, fp16 overflow while scoring,
-wrong large matmuls) are documented in `docs/gradient_panel.md`. On an L40S the §5 estimate
-(~80 min for 128 × 64) is untested.
+wrong large matmuls) are documented in `docs/gradient_panel.md`. The 128 × 64 panel took
+329 min of generation on one RTX 6000 in fp32, about 4× the §5 estimate (~80 min, which
+assumed a faster GPU); an L40S or A100 is untested.
 

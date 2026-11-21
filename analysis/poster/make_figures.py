@@ -369,14 +369,7 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
     fig, ax = plt.subplots(figsize=(6.6, 3.8))
     ref = R["C0 full, b=0.5"]
     ax.plot(N, np.sqrt(ref["rel_bias"] ** 2 + ref["var1"] / N), color=AXIS, lw=2, zorder=1)
-    ax.text(
-        N[-1] * 1.05,
-        np.sqrt(ref["rel_bias"] ** 2 + ref["var1"] / N[-1]),
-        "full group",
-        color=MUTED,
-        fontsize=8,
-        va="center",
-    )
+    ends = [(np.sqrt(ref["rel_bias"] ** 2 + ref["var1"] / N[-1]), "full group", MUTED, 8)]
     floor = R["C3* exact q, b=0.5"]["rel_bias"]  # exact-q HT: bias 0 by construction
     ax.axhline(floor, color=MUTED, lw=1, ls=(0, (4, 3)), zorder=0)
     ax.text(
@@ -387,14 +380,15 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
         b = 0.0 if key == "C3* exact q, b=0.5" else v["rel_bias"]
         y = np.sqrt(b**2 + v["var1"] / N)
         ax.plot(N, y, color=color, label=label)
-        ax.text(
-            N[-1] * 1.05,
-            y[-1],
-            f"{label.split(' (')[0]}  bias {'0 (exact)' if b == 0 else f'{b:.2f}'}",
-            color=INK2,
-            fontsize=7.5,
-            va="center",
-        )
+        tag = f"{label.split(' (')[0]}  bias {'0 (exact)' if b == 0 else f'{b:.2f}'}"
+        ends.append((y[-1], tag, INK2, 7.5))
+    # End labels, spread to at least 0.12 decades apart so close curves stay readable.
+    ends.sort(key=lambda e: e[0])
+    ly = list(np.log10([e[0] for e in ends]))
+    for i in range(1, len(ly)):
+        ly[i] = max(ly[i], ly[i - 1] + 0.12)
+    for (_, tag, c, fs), yl in zip(ends, ly, strict=True):
+        ax.text(N[-1] * 1.05, 10**yl, tag, color=c, fontsize=fs, va="center")
     for n, lab in ((150, "one run here"), (4800, "proposal scale")):
         ax.axvline(n, color=GRID, lw=1, zorder=0)
         ax.text(
@@ -531,8 +525,9 @@ CAPTIONS = {
         "Gradient panel (frozen model, many samples per prompt). Relative RMSE of each rule as "
         "a function of the number of averaged groups N, from its measured bias and per-group "
         "variance. Biased rules level off at their bias; unbiased rules keep improving. Exact-q "
-        "HT is drawn with its true bias of 0; the dashed line is the Monte Carlo floor of the "
-        "resampling, below which measured biases are not resolved. Source: "
+        "HT is drawn with its true bias of 0; the dashed line is its measured bias, i.e. the "
+        "Monte Carlo noise of the resampling for that rule (lower-variance rules have "
+        "proportionally lower noise). Uses the largest committed panel. Source: "
         "`analysis/panel/PANEL_RESULTS_*.md`."
     ),
     "fig10_panel_eq2_terms.png": (
@@ -572,10 +567,20 @@ def main() -> None:
     for extra in (fig_simulated_wait(),):
         if extra:
             made.append(extra)
-    panels = sorted((ROOT / "results" / "metrics").glob("gradient_panel_*"))
+    # Largest panel (prompts x responses); name order is not size order (p128 < p64).
+    panels = [
+        p
+        for p in (ROOT / "results" / "metrics").glob("gradient_panel_*")
+        if (p / "summary.json").exists()
+    ]
+
+    def panel_size(p: Path) -> int:
+        s = _load(p / "summary.json")
+        return s["prompts"] * s["samples_per_prompt"][0]
+
     if panels:
         for fn in (fig_panel_rmse, fig_panel_eq2):
-            out = fn(panels[-1])
+            out = fn(max(panels, key=panel_size))
             if out:
                 made.append(out)
     md = [

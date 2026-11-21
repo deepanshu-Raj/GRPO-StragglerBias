@@ -15,12 +15,12 @@ a biased leave-one-out baseline, infinite-variance weights, and miscalibrated ke
 probabilities estimated from censored lengths. On GSM8K with Qwen2.5-1.5B-Instruct,
 shortest-6 selection changes the realized gradient direction far more than random-6 does
 (cosine 0.56 vs 0.88–0.95), although mean reward barely moves. Downstream accuracy after 150
-training groups is indistinguishable across rules. A gradient panel (64 prompts × 32
-responses) measures bias and variance separately. Shortest-6 with the constant baseline
-b = 0.5 has relative bias 1.01, and its expected update is nearly orthogonal to the true
-gradient (cosine 0.15), mostly because of the baseline term of the bias. ε-wait is unbiased
-within Monte Carlo error, and its extra noise falls below shortest-6's bias after about 60
-groups. No wall-clock savings are measured: all responses are generated before selection.
+training groups is indistinguishable across rules. A gradient panel (128 prompts × 64
+responses; a smaller 64 × 32 run agrees) measures bias and variance separately. Shortest-6
+with the constant baseline b = 0.5 has relative bias 1.00, and its expected update is nearly
+orthogonal to the true gradient (cosine 0.16), mostly because of the baseline term of the
+bias. ε-wait is unbiased within Monte Carlo error, and its extra noise falls below
+shortest-6's bias after about 80 groups. No wall-clock savings are measured: all responses are generated before selection.
 
 ## 1. Introduction
 
@@ -92,14 +92,18 @@ errors must be scale-matched or reported alongside cosine. [derivation §9]
   (exploratory) and constant b = 0.5 (confirmatory).
 * **Offline diagnostics:** 40 pilot groups, frozen model, LM-head gradients. C3/C4 HT use q
   estimated from 20 calibration groups.
-* **Gradient panel (this report):** 64 GSM8K train prompts × 32 responses (2,048 responses;
-  T = 1.0, top-p = 0.95, 1,024-token cap, 1.3% truncated), frozen model, generated locally on
-  an Apple M1. The LM-head score of the exact sampled token ids is sketched to 8,192 dims with
-  a Kronecker Gaussian projection, checked against CPU float32 autograd (two longest responses in each of 9 prompts, from
-  early, late and post-crash parts of the run: worst relative error 0.73%). Groups of 8
-  are resampled with replacement (20,000 per prompt) from each prompt's responses, so the
-  population is known exactly and an exact-q (oracle) HT is available. Its measured bias is
-  the Monte Carlo floor (0.039; 0.034 with an independent seed).
+* **Gradient panel (this report):** 128 GSM8K train prompts × 64 responses (8,192 responses;
+  T = 1.0, top-p = 0.95, 2,048-token cap as in training, 0.3% truncated), frozen model,
+  generated in fp32 on one Quadro RTX 6000 (RCC Midway3; 5.5 h). The LM-head score of the
+  exact sampled token ids is sketched to 8,192 dims with a Kronecker Gaussian projection,
+  checked against CPU float32 autograd (two responses in each of prompts 0, 1, 63, 64, 126,
+  127: worst relative error 8.9 × 10⁻⁶). Groups of 8 are resampled with replacement (20,000
+  per prompt) from each prompt's responses, so the population is known exactly and an
+  exact-q (oracle) HT is available. Its measured bias is the Monte Carlo floor (0.052; 0.044
+  with an independent seed). [`analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md`]
+* **Replication panel:** an earlier 64 × 32 run (1,024-token cap, Apple M1; the first 64
+  prompts of the same draw) gives the same conclusions; numbers in brackets below marked
+  "64×32". Sketch check: worst error 0.73% (18 responses). MC floor 0.039.
   [`analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`]
 * **Evaluation:** 1,191 held-out GSM8K test questions, greedy decoding, paired bootstrap.
 
@@ -131,46 +135,57 @@ group-conditional weights; C3/C4 offline only.
   [fig7]
 
 **5.4 Gradient panel.** Relative bias ‖E[est] − g‖/‖g‖ with 95% CI over prompts; per-group
-variance tr Var/‖g‖²; RMSE_N = √(bias² + var/N). [`analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`;
-fig8, fig10]
+variance tr Var/‖g‖²; RMSE_N = √(bias² + var/N). 128 × 64 panel; last column: 64 × 32
+replication. [`analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md`,
+`analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`; fig8, fig10]
 
-| rule | rel. bias [95% CI] | cosine | per-group var | RMSE N=150 | RMSE N=4800 |
-|---|---|---:|---:|---:|---:|
-| C0 full, b = 0.5 | 0.008 [0.007, 0.013] | 1.000 | 59.9 | 0.632 | 0.112 |
-| C1 shortest-6, kept mean | 0.664 [0.614, 0.707] | 0.923 | 13.2 | 0.727 | 0.666 |
-| C1 shortest-6, b = 0.5 | 1.007 [0.796, 1.233] | 0.149 | 30.9 | 1.105 | 1.011 |
-| C2 random-6, b = 0.5 | 0.254 [0.251, 0.256] | 1.000 | 43.5 | 0.595 | 0.271 |
-| C3* exact q, b = 0.5 | 0.039 (MC floor) | 0.999 | 1,580 | 3.246 | 0.575 |
-| C3* exact q, weighted LOO | 0.132 [0.098, 0.168] | 0.998 | 849 | 2.383 | 0.441 |
-| C4* exact q, cap 10 | 0.514 [0.404, 0.667] | 0.913 | 149 | 1.120 | 0.543 |
-| C4 KM (window 20), cap 10 | 0.607 [0.486, 0.957] | 0.806 | 224 | 1.364 | 0.644 |
-| C5 ε = 0.5, group-conditional | 0.010 [0.009, 0.016] | 1.000 | 91.5 | 0.781 | 0.138 |
-| C5 ε = 0.2, group-conditional | 0.013 [0.012, 0.023] | 1.000 | 187 | 1.116 | 0.198 |
+| rule | rel. bias [95% CI] | cosine | per-group var | RMSE N=150 | RMSE N=4800 | bias, 64×32 |
+|---|---|---:|---:|---:|---:|---:|
+| C0 full, b = 0.5 | 0.005 (MC noise) | 1.000 | 72.5 | 0.695 | 0.123 | 0.008 |
+| C1 shortest-6, kept mean | 0.725 [0.694, 0.751] | 0.941 | 14.9 | 0.791 | 0.727 | 0.664 |
+| C1 shortest-6, b = 0.5 | 1.004 [0.838, 1.197] | 0.155 | 33.7 | 1.110 | 1.007 | 1.007 |
+| C2 random-6, b = 0.5 | 0.251 [0.249, 0.253] | 1.000 | 53.3 | 0.647 | 0.272 | 0.254 |
+| C3* exact q, b = 0.5 | 0.052 (MC noise) | 0.999 | 6,432 | 6.549 | 1.159 | 0.039 |
+| C3* exact q, weighted LOO | 0.159 [0.129, 0.195] | 0.997 | 3,153 | 4.588 | 0.826 | 0.132 |
+| C4* exact q, cap 10 | 0.550 [0.470, 0.656] | 0.890 | 165 | 1.184 | 0.580 | 0.514 |
+| C4 KM (window 20), cap 10 | 0.524 [0.461, 0.643] | 0.874 | 236 | 1.359 | 0.569 | 0.607 |
+| C5 ε = 0.5, group-conditional | 0.006 (MC noise) | 1.000 | 114 | 0.873 | 0.154 | 0.010 |
+| C5 ε = 0.2, group-conditional | 0.010 (MC noise) | 1.000 | 240 | 1.266 | 0.224 | 0.013 |
 
+* **Unbiased rules sit at their own Monte Carlo noise.** For C0 (b = 0.5 and RLOO), exact-q
+  HT and both ε-wait variants, the measured bias is within 15% of √(var/(20,000 · prompts)),
+  the norm expected from resampling noise alone, in both panels. (A bootstrap CI of a norm
+  cannot reach 0, so these rows show the point value only.)
 * **Known scale factors are recovered.** C0 with a group-mean baseline: 0.127 (theory 1/8);
-  random-6: 0.377 with a kept-mean baseline (theory 3/8) and 0.254 with b = 0.5 (theory 1/4).
-  Their scale-matched errors are ≤ 0.007, so these rules change only the step size.
-* **Shortest-6 changes the direction.** Its scale-matched error is 0.38 (kept mean) and 0.99
+  random-6: 0.376 with a kept-mean baseline (theory 3/8) and 0.251 with b = 0.5 (theory 1/4).
+  Their scale-matched errors are ≤ 0.005, so these rules change only the step size.
+* **Shortest-6 changes the direction.** Its scale-matched error is 0.34 (kept mean) and 0.99
   (b = 0.5). With b = 0.5, Eq. 2 in closed form (exact q, no resampling) gives a reward–length
-  term of 0.50 [0.40, 0.67]‖g‖ and a baseline term of 1.46 [1.17, 1.77]‖g‖ with cosine −0.93
+  term of 0.57 [0.49, 0.69]‖g‖ and a baseline term of 1.52 [1.30, 1.77]‖g‖ with cosine −0.96
   to g: the "be kept" direction E[q·s] is aligned with g, so −b·E[q·s] points against it.
-  This is consistent with long responses being less often correct (−9.2 pp, longest quarter
-  vs the rest). The
-  closed form (1.005, cosine 0.157) matches the resampled estimate (1.007, 0.149). [fig10]
+  This is consistent with long responses being less often correct (−13.0 pp, longest quarter
+  vs the rest; 64×32: −9.2 pp). The closed form (1.004, cosine 0.156) matches the resampled
+  estimate (1.004, 0.155); 64×32: 1.005 vs 1.007. [fig10]
 * **The failure modes appear on real gradients.**
-  * Weighted LOO is biased even with exact q: 0.132, more than 3× the Monte Carlo floor.
-  * Exact 1/q is very noisy: per-group variance 1,580 vs 31 for shortest-6.
-  * Capping at 10 costs 0.51 of bias with exact q. KM estimation adds only a little on top
-    (0.61), so the cap, not the q estimate, dominates C4's error.
-  * HT-LOO: 0.333 [0.198, 0.604] with per-group variance 18,937, so its bias is only loosely
-    resolved at 20,000 resamples.
-* **ε-wait is unbiased and moderately noisy.** Both ε-wait variants are at the Monte Carlo
-  floor. Setting RMSE equal, group-conditional ε = 0.5 beats shortest-6 (b = 0.5) once more
-  than ~60 groups are averaged (~180 against the kept-mean variant); ε = 0.2 needs ~150 (~390).
-  Exact-q HT needs ~1,500 (~3,600). ε-wait has lower bias and lower variance than C4 KM at
-  every N. [crossovers computed from `summary.json`]
+  * Weighted LOO is biased even with exact q: 0.159 [0.129, 0.195], about 4.5× its own Monte
+    Carlo noise (0.035).
+  * Exact 1/q is very noisy: per-group variance 6,432 vs 34 for shortest-6. It grew about 4×
+    from the 32-response panel (1,580), as expected for weights with infinite population
+    variance: a larger sample reaches smaller q. The figure is a property of a 64-point
+    population, not a population constant.
+  * Capping at 10 costs 0.55 of bias with exact q. Estimating q with KM adds no detectable
+    bias on top here (0.52; window 160: 0.51; 64×32: 0.61 vs 0.51), so the cap dominates C4's
+    error.
+  * HT-LOO: 0.642 [0.399, 1.328] with per-group variance 303,595, so its bias is only
+    loosely resolved at 20,000 resamples.
+* **ε-wait is unbiased and moderately noisy.** Setting RMSE equal, group-conditional ε = 0.5
+  beats shortest-6 (b = 0.5) once more than ~80 groups are averaged (~190 against the
+  kept-mean variant); ε = 0.2 needs ~200 (~430). Exact-q HT needs ~6,400 (~12,000).
+  64×32: ~60, ~150 and ~1,500. ε = 0.5 has lower bias and lower variance than C4 KM, so lower
+  RMSE at every N; ε = 0.2 has slightly higher per-group variance (240 vs 236) and overtakes
+  C4 KM from ~17 groups (64×32: at every N). [crossovers N* = (var_a − var_b)/(bias_b² − bias_a²) from `summary.json`]
 * **Power.** At N = 150 groups (one of our training runs) every rule has relative RMSE
-  ≥ 0.45 (full-group with b = 0.5: 0.63), i.e. noise of the order of the gradient itself.
+  ≥ 0.48 (full-group with b = 0.5: 0.70), i.e. noise of the order of the gradient itself.
   This is consistent with the absence of accuracy differences in 5.5.
 
 **5.5 Downstream accuracy.**
@@ -190,7 +205,7 @@ fig8, fig10]
 
 * Finite-sample discrepancy on one batch is not bias. The panel separates the two. On
   matched rollouts with b = 0.5, shortest-6 had cosine 0.84 with the full-group gradient
-  (5.2), but its *expected* update has cosine 0.15 with the true gradient (5.4). The two
+  (5.2), but its *expected* update has cosine 0.16 with the true gradient (5.4). The two
   estimates share the same responses, so their noise is shared and inflates the matched
   cosine.
 * At 150 training groups even full-group GRPO improves accuracy by only ~1.8 pp. Differences
@@ -202,12 +217,16 @@ fig8, fig10]
 ## 7. Limitations
 
 * One model and seed; 150 training groups; LM-head gradients only.
-* The panel uses a frozen model and empirical populations of S = 32 responses per prompt, so
-  the smallest keep probabilities (and the largest 1/q weights) are those of a 32-point
-  distribution. It used a 1,024-token cap (training used 2,048). On Apple MPS, 224 of the 2,048
-  responses (14 chunks, 12 prompts) came from a chunk re-drawn after a NaN sampling error, and
-  one prompt's scores were computed on CPU in fp32 after fp16 overflow.
-  [`docs/gradient_panel.md`]
+* The panel uses a frozen model and empirical populations of S = 64 responses per prompt, so
+  the smallest keep probabilities (and the largest 1/q weights) are those of a 64-point
+  distribution; exact-q HT variance depends on S (5.4). Bias is measured against each
+  prompt's own 64 responses, not the model's true response distribution.
+* The 64 × 32 replication used a 1,024-token cap and Apple MPS: 224 of its 2,048 responses
+  (14 chunks, 12 prompts) came from a chunk re-drawn after a NaN sampling error, and one
+  prompt's scores were computed on CPU in fp32 after fp16 overflow. On the same 64 prompts its
+  reward rate was 0.39 vs 0.43 in the 128 × 64 panel, which differs in cap, precision (bf16
+  on MPS vs fp32 on CUDA) and responses per prompt; we have not attributed the gap. The
+  128 × 64 run needed no re-draws. [`docs/gradient_panel.md`]
 * The q estimates use pooled normalised lengths.
 * **No measured time savings.** All responses were generated in every condition, and the
   model-based ≈45% figure from the proposal is not a measurement.
