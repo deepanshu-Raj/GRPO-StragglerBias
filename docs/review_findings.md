@@ -134,3 +134,39 @@ wrong large matmuls) are documented in `docs/gradient_panel.md`. The 128 × 64 p
 329 min of generation on one RTX 6000 in fp32, about 4× the §5 estimate (~80 min, which
 assumed a faster GPU); an L40S or A100 is untested.
 
+
+## 8. Sampling defaults: repetition penalty 1.1 outside training (2026-11-21)
+
+**Interface note for Deepanshu (your scripts; I have not edited them).** Qwen2.5-1.5B-Instruct
+ships a `generation_config.json` with `repetition_penalty: 1.1` (plus `temperature 0.7`,
+`top_p 0.8`, `top_k 20`). In transformers 5.22.2, `model.generate(...)` fills every sampling
+field the call does not set from that file (`GenerationMixin._prepare_generation_config`,
+`generation/utils.py:2100`). Checked by building the effective config on a weightless model
+(`tests/test_panel_sampling.py`):
+
+| code | call sets | effective repetition penalty |
+|---|---|---:|
+| training, TRL `GRPOTrainer` (`grpo_trainer.py:1218-1236`) | all sampling fields, `repetition_penalty=1.0` (GRPOConfig default) | **1.0** |
+| `scripts/pilot_generation.py:147` | temperature, top_p, top_k | **1.1** |
+| `scripts/evaluate_gsm8k.py:96` (greedy; the penalty applies in greedy mode too, `utils.py:1466`) | do_sample=False | **1.1** for the pretrained model; fine-tuned checkpoints use their saved `generation_config.json` (not in the repo, so not checked) |
+| `analysis/panel/generate_panel.py` before 2026-11-21 (both panels so far) | temperature, top_p, top_k | **1.1** |
+
+Consequences:
+* **Evaluation:** if the checkpoints' saved `generation_config.json` still says 1.1 (please
+  check one with `cat <checkpoint>/generation_config.json`), every condition and the
+  pretrained model are scored with the same penalised greedy decoder, so the paired
+  comparisons are internally consistent. The absolute
+  accuracies are for that decoder, not plain greedy. Worth one sentence in the report, or a
+  re-evaluation with `repetition_penalty=1.0` if you want plain greedy.
+* **Pilot:** the −14.6 pp length–reward gap that motivated the study (40 prompts) was measured
+  at 1.1, while training samples at 1.0, where the gap is −0.1 pp [−3.9, +3.8]. Under the same
+  statistic (Long2 − Short6 in groups of 8), the 64 × 32 panel at 1.1 gives −8.3 pp
+  [−12.0, −4.7] with mean length 160 and reward 0.39. The first 25 training steps (policy
+  barely moved, lr 1e-6) give −1.3 pp [−14.0, +10.7] and +8.7 pp [−2.0, +21.3] in the two
+  full-group runs, with mean length 106–113 and reward 0.59. The prompts differ too, so this
+  does not yet show that the penalty causes the gap.
+* **Gradient panel:** its estimator comparisons hold for the population it sampled, but that
+  population is not the training one. `generate_panel.py` now passes every sampling field
+  explicitly (default `--repetition-penalty 1.0`), and `slurm/gradient_panel_rcc.sbatch`
+  re-runs the 128 × 64 panel at 1.0 (`qwen1.5b_p128_s64_rp1`). Comparing the two panels on the
+  same prompts isolates the penalty's effect on length, reward and bias.

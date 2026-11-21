@@ -115,6 +115,11 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
 
 ## Caveats
 
+* Sampler: pass every sampling field explicitly. `generate()` otherwise takes the checkpoint's
+  `generation_config.json` values (repetition penalty 1.1 for Qwen2.5-Instruct), which training
+  does not use. Both panels generated before 2026-11-21 (`qwen1.5b_p64_s32`, `qwen1.5b_p128_s64`)
+  have 1.1; `qwen1.5b_p128_s64_rp1` is the training-matched re-run.
+
 * Frozen pretrained policy.
 * Only the LM-head score.
 * The population is the S sampled responses per prompt.

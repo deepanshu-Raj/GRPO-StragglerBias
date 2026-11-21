@@ -124,5 +124,7 @@ Proxy: decode iterations per step = slowest prompt's 6th (vs 8th) shortest respo
 
 * One model (Qwen2.5-1.5B-Instruct), one training seed, 150 groups per run.
 * LM-head gradients only; the panel uses a frozen model and 64 responses per prompt.
+* The panel shown was sampled with repetition penalty 1.1 (the checkpoint default); training
+  uses 1.0. A re-run at 1.0 is pending and will replace it.
 * All 8 responses were generated in every condition, so **no time savings are measured or
   claimed**.

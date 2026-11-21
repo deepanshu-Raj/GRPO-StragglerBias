@@ -351,6 +351,11 @@ def fig_q_reliability(diag: dict) -> str:
     return _save(fig, "fig7_q_reliability_real.png")
 
 
+def _rep_pen_note(s: dict) -> str:
+    rp = s.get("repetition_penalty", 1.1)  # not recorded = checkpoint default 1.1
+    return "" if rp == 1.0 else f", rep. penalty {rp:g} (training 1.0)"
+
+
 def fig_panel_rmse(panel_dir: Path) -> str | None:
     f = panel_dir / "summary.json"
     if not f.exists():
@@ -409,7 +414,7 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
     _subtitle(
         ax,
         f"{s['prompts']} prompts × {s['samples_per_prompt'][0]} responses, frozen "
-        "Qwen2.5-1.5B, LM-head score; RMSE = sqrt(bias² + var/N)",
+        f"Qwen2.5-1.5B{_rep_pen_note(s)}, LM-head score; RMSE = sqrt(bias² + var/N)",
     )
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=7.5)
     return _save(fig, "fig8_panel_rmse_vs_groups.png")
@@ -440,8 +445,8 @@ def fig_panel_eq2(panel_dir: Path) -> str | None:
     _subtitle(
         ax,
         f"closed form, exact q; {s['prompts']} prompts × {s['samples_per_prompt'][0]} "
-        f"responses; cos(baseline term, g) = {e5['cos_baseline_term_g']:.2f}; with b = 0 the "
-        "bias is the first bar",
+        f"responses{_rep_pen_note(s)}; cos(baseline term, g) = "
+        f"{e5['cos_baseline_term_g']:.2f}",
     )
     return _save(fig, "fig10_panel_eq2_terms.png")
 
@@ -534,7 +539,8 @@ CAPTIONS = {
         "Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep "
         "probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term "
         "−b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term "
-        "dominates and points away from g. Frozen model, LM-head score only. Source: "
+        "dominates and points away from g; with b = 0 the bias is the reward–length term alone. "
+        "Frozen model, LM-head score only. Source: "
         "`analysis/panel/PANEL_RESULTS_*.md`."
     ),
     "fig9_simulated_wait_savings.png": (
@@ -574,9 +580,10 @@ def main() -> None:
         if (p / "summary.json").exists()
     ]
 
-    def panel_size(p: Path) -> int:
+    def panel_size(p: Path) -> tuple[bool, int]:
+        # Training-matched sampler first (repetition penalty 1.0, as TRL), then size.
         s = _load(p / "summary.json")
-        return s["prompts"] * s["samples_per_prompt"][0]
+        return s.get("repetition_penalty", 1.1) == 1.0, s["prompts"] * s["samples_per_prompt"][0]
 
     if panels:
         for fn in (fig_panel_rmse, fig_panel_eq2):

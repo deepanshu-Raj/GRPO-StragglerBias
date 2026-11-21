@@ -107,6 +107,13 @@ errors must be scale-matched or reported alongside cosine. [derivation §9]
   [`analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`]
 * **Evaluation:** 1,191 held-out GSM8K test questions, greedy decoding, paired bootstrap.
 
+**Sampler caveat (open, 2026-11-21).** Both panels and the 40-group pilot were sampled with
+repetition penalty 1.1, inherited from the checkpoint's `generation_config.json`. Training
+(TRL) samples with 1.0. Greedy evaluation of the pretrained model also uses 1.1; the fine-tuned
+checkpoints use their saved config, which has not been checked.
+The panel numbers below therefore describe a penalised population. A 128 × 64 re-run at 1.0 is
+pending, and section 5.4 will be replaced by it. [`docs/review_findings.md` §8]
+
 **Deviations from the proposal:** 1.5B model instead of 0.5B; 2048 cap; 1 prompt per step ×
 150 steps instead of 32 × 300; one seed instead of three; C5 with ε = 0.5 and
 group-conditional weights; C3/C4 offline only.
@@ -227,6 +234,8 @@ replication. [`analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md`,
   reward rate was 0.39 vs 0.43 in the 128 × 64 panel, which differs in cap, precision (bf16
   on MPS vs fp32 on CUDA) and responses per prompt; we have not attributed the gap. The
   128 × 64 run needed no re-draws. [`docs/gradient_panel.md`]
+* Repetition penalty: the pilot and both panels used 1.1, training 1.0 (see the sampler
+  caveat in section 4). The pilot's length–reward gap may partly be an artefact of the penalty.
 * The q estimates use pooled normalised lengths.
 * **No measured time savings.** All responses were generated in every condition, and the
   model-based ≈45% figure from the proposal is not a measurement.
