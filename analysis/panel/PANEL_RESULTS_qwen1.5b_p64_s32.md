@@ -36,3 +36,42 @@ Expected kept-set update divided by E[q] = K/G: g + Cov(q, r·s)/E[q] − b·E[q
 |---:|---|---|---:|---|---|---:|
 | 0 | 0.501 [0.400, 0.668] | 0.000 [0.000, 0.000] | — | 0.501 [0.400, 0.668] | 0.214 [0.172, 0.375] | 0.982 |
 | 0.5 | 0.501 [0.400, 0.668] | 1.457 [1.166, 1.771] | -0.926 | 1.032 [0.792, 1.341] | 1.005 [0.815, 1.224] | 0.157 |
+
+## Bias against a stable scale (mean per-prompt ‖g_x‖²)
+
+‖mean g‖ is a poor denominator when prompts share little gradient direction. Here every quantity is relative to the root-mean-square per-prompt gradient. Per-prompt: each prompt's expected update vs its own gradient (Monte Carlo noise subtracted; one prompt per step, as in our training). Shared: the part common to all prompts, from inner products between different prompts (it adds up over steps). ± jackknife SE over prompts. Shared part of the true gradient: 0.312 ± 0.030.
+
+| rule | per-prompt bias | after best rescaling | shared bias | within-prompt var |
+|---|---:|---:|---:|---:|
+| C0 full, group mean | 0.126 ± 0.001 | 0.003 (×1.14) | 0.040 ± 0.004 | 2.44 |
+| C0 full, RLOO | 0.003 ± 0.002 | 0.003 (×1.00) | 0.000 ± 0.001 | 3.19 |
+| C0 full, b=0.5 | 0.000 ± 0.000 | 0.000 (×1.00) | 0.002 ± 0.001 | 5.80 |
+| C1 shortest-6, kept mean | 0.644 ± 0.018 | 0.560 (×1.62) | 0.208 ± 0.020 | 1.23 |
+| C1 shortest-6, b=0.5 | 0.824 ± 0.054 | 0.807 (×0.78) | 0.323 ± 0.035 | 2.89 |
+| C2 random-6, kept mean | 0.376 ± 0.001 | 0.001 (×1.60) | 0.118 ± 0.011 | 1.77 |
+| C2 random-6, b=0.5 | 0.252 ± 0.000 | 0.000 (×1.34) | 0.079 ± 0.008 | 4.35 |
+| C3* exact q, b=0.5 | 0.048 ± 0.050 | 0.048 (×1.00) | 0.000 ± 0.006 | 175.59 |
+| C3* exact q, weighted LOO | 0.151 ± 0.021 | 0.132 (×1.08) | 0.039 ± 0.008 | 94.07 |
+| C3* exact q, HT-LOO | 0.447 ± 0.115 | 0.390 (×0.81) | 0.088 ± 0.024 | 2113.52 |
+| C3 group ECDF, weighted LOO | 0.535 ± 0.023 | 0.515 (×1.21) | 0.161 ± 0.016 | 2.80 |
+| C3 group ECDF, b=0.5 | 0.766 ± 0.056 | 0.748 (×0.80) | 0.289 ± 0.034 | 4.88 |
+| C4* exact q, cap 10, b=0.5 | 0.535 ± 0.040 | 0.532 (×0.93) | 0.159 ± 0.019 | 15.82 |
+| C4 KM (window 20 groups), cap 10, b=0.5 | 0.918 ± 0.197 | 0.757 (×0.56) | 0.167 ± 0.030 | 23.65 |
+| C4 KM (window 160 groups), cap 10, b=0.5 | 0.940 ± 0.235 | 0.766 (×0.54) | 0.167 ± 0.030 | 23.46 |
+| C5 ε=0.2, marginal π (exact q), b=0.5 | 0.000 ± 0.000 | 0.000 (×1.00) | 0.002 ± 0.001 | 16.24 |
+| C5 ε=0.2, group-conditional, b=0.5 | 0.000 ± 0.000 | 0.000 (×1.00) | 0.002 ± 0.001 | 19.95 |
+| C5 ε=0.5, marginal π (exact q), b=0.5 | 0.000 ± 0.000 | 0.000 (×1.00) | 0.002 ± 0.001 | 9.03 |
+| C5 ε=0.5, group-conditional, b=0.5 | 0.000 ± 0.000 | 0.000 (×1.00) | 0.002 ± 0.001 | 9.33 |
+
+Closed form (shortest-6, exact q), same scale:
+
+| b | term | per-prompt | shared |
+|---:|---|---:|---:|
+| 0 | bias | 0.436 ± 0.040 | 0.047 ± 0.012 |
+| 0 | reward_length_term | 0.534 ± 0.045 | 0.155 ± 0.015 |
+| 0 | baseline_term | 0.000 ± 0.000 | 0.000 ± 0.000 |
+| 0 | eq2_bias | 0.534 ± 0.045 | 0.155 ± 0.015 |
+| 0.5 | bias | 0.822 ± 0.054 | 0.322 ± 0.035 |
+| 0.5 | reward_length_term | 0.534 ± 0.045 | 0.155 ± 0.015 |
+| 0.5 | baseline_term | 1.017 ± 0.076 | 0.474 ± 0.041 |
+| 0.5 | eq2_bias | 0.906 ± 0.081 | 0.328 ± 0.044 |

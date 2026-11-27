@@ -115,6 +115,11 @@ Outputs: `analysis/panel/PANEL_RESULTS_<name>.md` and
 
 ## Caveats
 
+* Training-matched re-run (2026-11-21, job 63642618): 105 min on one RTX 6000, no re-draws,
+  sketch check worst 1.5e-5. At penalty 1.0 the prompts' gradients share almost no direction, so
+  use the stable-scale decomposition (per-prompt / shared bias, `analyze_panel.decompose`)
+  rather than ratios to the mean gradient. The 128 × 64 sketches (about 265 MB each) are on RCC
+  scratch and in local `data/panel/` (gitignored).
 * Sampler: pass every sampling field explicitly. `generate()` otherwise takes the checkpoint's
   `generation_config.json` values (repetition penalty 1.1 for Qwen2.5-Instruct), which training
   does not use. Both panels generated before 2026-11-21 (`qwen1.5b_p64_s32`, `qwen1.5b_p128_s64`)

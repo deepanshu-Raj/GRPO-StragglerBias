@@ -54,10 +54,10 @@ SIMULATED, not measured. Decode iterations saved per step by keeping the 6 short
 
 ![fig8_panel_rmse_vs_groups.png](fig8_panel_rmse_vs_groups.png)
 
-Gradient panel (frozen model, many samples per prompt). Relative RMSE of each rule as a function of the number of averaged groups N, from its measured bias and per-group variance. Biased rules level off at their bias; unbiased rules keep improving. Exact-q HT is drawn with its true bias of 0; the dashed line is its measured bias, i.e. the Monte Carlo noise of the resampling for that rule (lower-variance rules have proportionally lower noise). Uses the largest committed panel. Source: `analysis/panel/PANEL_RESULTS_*.md`.
+Gradient panel (frozen model, many samples per prompt). Error of the update summed over N training steps with one fresh prompt per step, from each rule's within-prompt noise, per-prompt bias and shared (prompt-common) bias, all relative to a typical prompt's own gradient norm. It is in units of √N times that norm, which is the size of the true summed gradient when prompts share no gradient direction (as in the training-matched panel); the dashed line marks error equal to signal. Noise and per-prompt bias grow like √N; the shared bias grows like N. Uses the training-matched panel when committed. Source: `analysis/panel/PANEL_RESULTS_*.md`.
 
 ## fig10_panel_eq2_terms.png
 
 ![fig10_panel_eq2_terms.png](fig10_panel_eq2_terms.png)
 
-Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term −b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term dominates and points away from g; with b = 0 the bias is the reward–length term alone. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`.
+Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term −b·E[q·s]/E[q], and the resulting kept-set bias at b = 0 and b = 0.5 (G-normalised, as in training). Bars: per-prompt norm relative to a typical prompt's own gradient; ticks: the part shared across prompts. The two terms partly cancel, so the bias is not their sum. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`.

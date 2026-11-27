@@ -73,3 +73,48 @@ def test_closed_form_eq2_matches_resampling(panel, results):
     assert ex["rel_bias_G_normalised"] == pytest.approx(res["rel_bias"], abs=0.05)
     assert ex["cosine_G_normalised"] == pytest.approx(res["cosine"], abs=0.03)
     assert exact_eq2(panel, b=0.0, n_boot=5)["baseline_term_rel"] == 0.0
+
+
+def test_u_norm2_leave_one_out_matches_brute_force():
+    from analyze_panel import u_norm2
+
+    rng = np.random.default_rng(3)
+    V, W = rng.normal(size=(9, 5)), rng.normal(size=(9, 5))
+    full, loo = u_norm2(V, W)
+
+    def brute(A, B):
+        return np.mean([A[i] @ B[j] for i in range(len(A)) for j in range(len(A)) if i != j])
+
+    assert np.isclose(full, brute(V, W))
+    for x in range(9):
+        keep = np.arange(9) != x
+        assert np.isclose(loo[x], brute(V[keep], W[keep]))
+
+
+def test_decompose_separates_shared_and_prompt_specific_parts():
+    """SYNTHETIC: per-prompt gradients = small shared part + large prompt-specific part; the
+    bias is fully shared and has a known per-prompt Monte Carlo noise."""
+    from analyze_panel import decompose
+
+    rng = np.random.default_rng(4)
+    n, D = 128, 400
+    g_mu, d_mu = np.zeros(D), np.zeros(D)
+    g_mu[0], d_mu[1] = 0.3, 0.5
+    T = g_mu + rng.normal(scale=0.05, size=(n, D))  # E|g_x|^2 = 0.09 + 400 * 0.0025 = 1.09
+    Dv = d_mu + rng.normal(scale=0.01, size=(n, D))  # E|d_x|^2 = 0.25 + 0.04 = 0.29
+    res = decompose(Dv, T, mc=np.full(n, 0.04))  # the 0.04 spread treated as MC noise
+    scale = np.sqrt(1.09)
+    assert abs(res["per_prompt"] - 0.5 / scale) < 0.03
+    assert abs(res["common_bias"] - 0.5 / scale) < 3 * res["common_bias_jk_se"] + 0.02
+    assert abs(res["common_grad"] - 0.3 / scale) < 3 * res["common_grad_jk_se"] + 0.02
+
+
+def test_decompose_pure_rescaling_has_no_bias_after_rescaling():
+    from analyze_panel import decompose
+
+    rng = np.random.default_rng(5)
+    T = rng.normal(size=(64, 50))
+    res = decompose(-0.25 * T, T, mc=np.zeros(64), n_draws=np.full(64, 100))
+    assert np.isclose(res["per_prompt"], 0.25)
+    assert res["per_prompt_scale_matched"] < 1e-6 and np.isclose(res["scale"], 1 / 0.75)
+    assert res["within_var"] == 0.0

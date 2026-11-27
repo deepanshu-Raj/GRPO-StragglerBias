@@ -176,6 +176,75 @@ def coefficients(p, idx, rule, rng_t, km=None):
     return c / R, wa
 
 
+def u_norm2(V: np.ndarray, W: np.ndarray | None = None):
+    """Unbiased estimate of <E v, E w> over prompts from per-prompt rows V, W ([n, D]):
+    the mean inner product between DIFFERENT prompts, (|sum v|^2 - sum |v_x|^2) / (n(n-1)).
+    Noise that is independent across prompts (between-prompt spread, Monte Carlo error of
+    each prompt's resampled mean) cancels in expectation, unlike in |mean v|^2. Also returns
+    the n leave-one-prompt-out values (for a jackknife)."""
+    W = V if W is None else W
+    n = len(V)
+    sv, sw = V.sum(0), W.sum(0)
+    diag = np.einsum("ij,ij->i", V, W)
+    full = (sv @ sw - diag.sum()) / (n * (n - 1))
+    loo = ((sv @ sw - V @ sw - W @ sv + diag) - (diag.sum() - diag)) / ((n - 1) * (n - 2))
+    return float(full), loo
+
+
+def decompose(
+    D: np.ndarray, T: np.ndarray, mc: np.ndarray | None = None, n_draws: np.ndarray | None = None
+) -> dict:
+    """Bias measured against a stable scale, the mean per-prompt |g_x|^2 (jackknife SEs).
+
+    D: per-prompt bias vectors E_x[est] - g_x; T: per-prompt targets g_x (exact for the
+    panel's population); mc: per-prompt Monte Carlo variance of E_x[est] (0 if closed form).
+      per_prompt   sqrt(sum_x (|d_x|^2 - mc_x) / sum_x |g_x|^2): each prompt's expected update
+                   vs that prompt's own gradient (one prompt per step, as in our training)
+      common_bias  sqrt(U(d) / mean |g_x|^2): the part of the bias shared across prompts,
+                   which adds up over steps (U = mean inner product between different prompts)
+      common_grad  sqrt(U(g) / mean |g_x|^2): the shared part of the true gradient
+      per_prompt_scale_matched  per-prompt bias left after the best single rescaling c
+      within_var   mean within-prompt per-group tr Var / mean |g_x|^2 (needs mc and n_draws)
+    For one fresh prompt per step, the relative error of the update summed over N steps is
+    err^2(N) = (within_var + per_prompt^2 + (N-1) common_bias^2) / (1 + (N-1) common_grad^2).
+    |mean g|^2 is a poor denominator when prompts share little direction: noise that differs
+    across prompts inflates the plug-in |mean d| / |mean g|, and U(g) can be close to 0."""
+    n = len(T)
+    mc = np.zeros(n) if mc is None else mc
+    a = np.einsum("ij,ij->i", D, D) - mc
+    c = np.einsum("ij,ij->i", T, T)
+    num, den = a.sum(), c.sum()
+    (ud, ud_l), (ug, ug_l) = u_norm2(D), u_norm2(T)
+
+    def jk(full, loo):
+        return float(np.sqrt((n - 1) / n * np.sum((loo - loo.mean()) ** 2))) if n > 2 else 0.0
+
+    pp = np.sqrt(max(num, 0) / den)
+    pp_l = np.sqrt(np.clip(num - a, 0, None) / (den - c))
+    den_l = (den - c) / (n - 1)
+    cb, cb_l = np.sqrt(max(ud, 0) / (den / n)), np.sqrt(np.clip(ud_l, 0, None) / den_l)
+    cg, cg_l = np.sqrt(max(ug, 0) / (den / n)), np.sqrt(np.clip(ug_l, 0, None) / den_l)
+    M = D + T  # per-prompt expectations; their MC noise inflates |m_x|^2 by mc_x
+    mm = np.einsum("ij,ij->i", M, M) - mc
+    mt = np.einsum("ij,ij->i", M, T)
+    c_opt = mt.sum() / mm.sum()
+    resid = c_opt**2 * mm.sum() - 2 * c_opt * mt.sum() + den
+    extra = {}
+    if n_draws is not None:
+        extra["within_var"] = float(np.mean(mc * n_draws) / (den / n))
+    return {
+        **extra,
+        "per_prompt_scale_matched": float(np.sqrt(max(resid, 0) / den)),
+        "scale": float(c_opt),
+        "per_prompt": float(pp),
+        "per_prompt_jk_se": jk(pp, pp_l),
+        "common_bias": float(cb),
+        "common_bias_jk_se": jk(cb, cb_l),
+        "common_grad": float(cg),
+        "common_grad_jk_se": jk(cg, cg_l),
+    }
+
+
 def exact_eq2(prompts, b=B_CONST, n_boot=2000, seed=0):
     """Closed form (no resampling) for shortest-K with constant baseline b and exact q.
 
@@ -223,6 +292,9 @@ def exact_eq2(prompts, b=B_CONST, n_boot=2000, seed=0):
     ):
         vals = [bt[k] for bt in boot]
         out[k + "_ci95"] = [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
+    out["decomposed"] = {"bias": decompose(est - g_x, g_x)}
+    for key, V in (("reward_length_term", t1), ("baseline_term", t2), ("eq2_bias", t1 + t2)):
+        out["decomposed"][key] = decompose(V, g_x)  # E[q]-normalised terms of Eq. 2
     out["mean_q_minus_K_over_G_max"] = float(np.max(np.abs(Eq - K / G)))
     out["b"] = b
     return out
@@ -242,7 +314,7 @@ def analyse(prompts, R, seed, n_boot=2000, only=None, r_km=1000):
     res = {}
     for name, rule in selected.items():
         rng_t = torch.Generator().manual_seed(seed + 99)
-        means, second = [], []
+        means, second, n_draws = [], [], []
         for x, p in enumerate(prompts):
             kmx = {k: (v[0][x], v[1][x]) for k, v in km.items()}
             idx = draws[x][:r_km] if rule[1] in ("km20", "km160") else draws[x]
@@ -252,6 +324,7 @@ def analyse(prompts, R, seed, n_boot=2000, only=None, r_km=1000):
             second.append(
                 np.mean(np.einsum("ri,rij,rj->r", wa, gram[idx[:, :, None], idx[:, None, :]], wa))
             )
+            n_draws.append(len(idx))
         means = np.stack(means)
         m = means.mean(0)
         bias = m - g
@@ -263,7 +336,10 @@ def analyse(prompts, R, seed, n_boot=2000, only=None, r_km=1000):
             gb, mb = targets[b].mean(0), means[b].mean(0)
             bs.append(np.linalg.norm(mb - gb) / np.linalg.norm(gb))
         c_opt = (m @ g) / (m @ m) if m @ m > 0 else 0.0
+        # Monte Carlo variance of each prompt's resampled mean: per-group variance / draws
+        mc = (np.array(second) - np.einsum("ij,ij->i", means, means)) / np.array(n_draws)
         res[name] = {
+            "decomposed": decompose(means - targets, targets, mc, np.array(n_draws)),
             "rel_bias": float(np.linalg.norm(bias) / np.sqrt(gg)),
             "rel_bias_ci95": [float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))],
             "cosine": float(m @ g / (np.linalg.norm(m) * np.sqrt(gg))),
@@ -387,6 +463,37 @@ def main() -> None:
             f"{cb} | {ci(v, 'eq2_bias_rel')} | {ci(v, 'rel_bias_G_normalised')} | "
             f"{v['cosine_G_normalised']:.3f} |"
         )
+    first = next(iter(res.values()))["decomposed"]
+    md += [
+        "",
+        "## Bias against a stable scale (mean per-prompt ‖g_x‖²)",
+        "",
+        "‖mean g‖ is a poor denominator when prompts share little gradient direction. Here every "
+        "quantity is relative to the root-mean-square per-prompt gradient. Per-prompt: each "
+        "prompt's expected update vs its own gradient (Monte Carlo noise subtracted; one prompt "
+        "per step, as in our training). Shared: the part common to all prompts, from inner "
+        "products between different prompts (it adds up over steps). ± jackknife SE over prompts. "
+        f"Shared part of the true gradient: {first['common_grad']:.3f} ± "
+        f"{first['common_grad_jk_se']:.3f}.",
+        "",
+        "| rule | per-prompt bias | after best rescaling | shared bias | within-prompt var |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for rn, v in res.items():
+        d = v["decomposed"]
+        md.append(
+            f"| {rn} | {d['per_prompt']:.3f} ± {d['per_prompt_jk_se']:.3f} | "
+            f"{d['per_prompt_scale_matched']:.3f} (×{d['scale']:.2f}) | "
+            f"{d['common_bias']:.3f} ± {d['common_bias_jk_se']:.3f} | {d['within_var']:.2f} |"
+        )
+    md += ["", "Closed form (shortest-6, exact q), same scale:", ""]
+    md += ["| b | term | per-prompt | shared |", "|---:|---|---:|---:|"]
+    for v in eq2.values():
+        for key, d in v["decomposed"].items():
+            md.append(
+                f"| {v['b']:g} | {key} | {d['per_prompt']:.3f} ± {d['per_prompt_jk_se']:.3f} | "
+                f"{d['common_bias']:.3f} ± {d['common_bias_jk_se']:.3f} |"
+            )
     md.append("")
     (Path(__file__).with_name(f"PANEL_RESULTS_{name}.md")).write_text("\n".join(md))
     print("\n".join(md))
