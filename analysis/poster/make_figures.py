@@ -71,6 +71,8 @@ def _load(p: Path):
 def _save(fig, name: str) -> str:
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / name, dpi=200, bbox_inches="tight")
+    (OUT / "pdf").mkdir(exist_ok=True)  # vector copy for the LaTeX poster and report
+    fig.savefig(OUT / "pdf" / name.replace(".png", ".pdf"), bbox_inches="tight")
     plt.close(fig)
     return name
 

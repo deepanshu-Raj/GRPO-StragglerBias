@@ -1,0 +1,177 @@
+% Poster, CMSC 35428 (2 Dec 2026). Build: make -C paper poster   [Aniket]
+% Gradient-panel numbers come from numbers.tex (paper/make_numbers.py); everything else is
+% copied from the result file named next to it in docs/report_draft.md.
+\documentclass[20pt, a0paper, landscape, margin=0mm, innermargin=12mm, blockverticalspace=6mm,
+  colspace=12mm, subcolspace=0mm]{tikzposter}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb,booktabs,enumitem,graphicx}
+\graphicspath{{../results/figures/pdf/}}
+\input{numbers.tex}
+
+\definecolor{ink}{HTML}{1F2A37}
+\definecolor{accent}{HTML}{2A78D6}
+\definecolor{warm}{HTML}{E8633A}
+\definecolor{paper}{HTML}{FCFCFA}
+\definecolor{band}{HTML}{EEF3F8}
+\definecolorstyle{straggler}{
+  \definecolor{colorOne}{named}{ink}\definecolor{colorTwo}{named}{accent}
+  \definecolor{colorThree}{named}{band}
+}{
+  \colorlet{backgroundcolor}{paper}\colorlet{framecolor}{paper}
+  \colorlet{titlefgcolor}{ink}\colorlet{titlebgcolor}{paper}
+  \colorlet{blocktitlebgcolor}{paper}\colorlet{blocktitlefgcolor}{accent}
+  \colorlet{blockbodybgcolor}{paper}\colorlet{blockbodyfgcolor}{ink}
+  \colorlet{innerblocktitlebgcolor}{band}\colorlet{innerblocktitlefgcolor}{ink}
+  \colorlet{innerblockbodybgcolor}{band}\colorlet{innerblockbodyfgcolor}{ink}
+  \colorlet{notebgcolor}{band}\colorlet{notefgcolor}{ink}\colorlet{noteframecolor}{band}
+}
+\usecolorstyle{straggler}
+\useblockstyle{Minimal}
+\usetitlestyle{Empty}
+\setlist{leftmargin=1.2em, itemsep=4pt, topsep=4pt}
+\newcommand{\fig}[2][1]{\par\centering\includegraphics[width=#1\linewidth]{#2}\par\raggedright}
+\newcommand{\src}[1]{{\footnotesize\color{ink!60} #1}}
+\newcommand{\eps}{\varepsilon}
+
+\title{\parbox{0.9\linewidth}{\centering\Huge\bfseries Don't Wait for the Slowest, Don't Trust the
+  Fastest:\\[4pt] Straggler-Dropping Bias in GRPO}}
+\author{\Large Aniket Agrawal \quad Tipireddy Shiva Rama Krishna Reddy \quad Deepanshu Raj}
+\institute{\large CMSC 35428 / DATA 35428, University of Chicago}
+
+\tikzposterlatexaffectionproofoff
+\begin{document}
+\maketitle[width=0.95\linewidth, titletotopverticalspace=10mm, titletoblockverticalspace=8mm]
+
+\begin{columns}
+%% ---------------------------------------------------------------- column 1
+\column{0.31}
+\block{1. The shortcut}{
+GRPO samples $G=8$ responses per prompt and waits for all of them, so a few long responses set
+the step time. K-sync SGD suggests keeping the first $K=6$ to finish. That analysis assumes
+finishing time is independent of the gradient. In LLM RL, finishing time $\approx$ response
+length, and length is related to correctness and to the score $s=\nabla\log\pi$.
+
+\medskip
+\textbf{Question.} Does keeping the shortest $K$ bias the policy gradient, and can reweighting
+fix it while keeping the speed-up?
+
+\medskip
+\textbf{Method.} Generate all 8, apply each rule inside the loss: the full-group update is
+always known, so bias is \emph{measured}, not inferred from accuracy.
+}
+
+\block{2. Theory}{
+\textbf{Keep probability.} Under shortest-$K$, a response of length $L$ is kept with
+\[ q(L)=\Pr\!\big[\mathrm{Bin}(G-1,F(L))\le K-1\big],\qquad \mathbb{E}[q]=K/G, \]
+with an exact multinomial form for token-count ties (random tie-break).
+
+\medskip
+\textbf{Bias of the kept set} (constant baseline $b$):
+\[ \mathrm{Bias}(b)=\underbrace{\frac{\mathrm{Cov}(q,\,r s)}{\mathbb{E}[q]}}_{\text{reward--length}}
+\;-\;b\,\underbrace{\frac{\mathbb{E}[q s]}{\mathbb{E}[q]}}_{\text{baseline term}} . \]
+The baseline term pushes probability toward rarely-kept responses.
+
+\medskip
+\textbf{Horvitz--Thompson.} $\frac1G\sum_{\text{kept}}(r_i-b)s_i/\pi_i$ is unbiased only with the
+true marginal $\pi$, $\pi>0$, a constant $b$ and denominator $G$. Three failure modes:
+\begin{itemize}
+\item a weighted leave-one-out baseline is biased: $-\mathrm{Cov}(b_{-i},g(T))$;
+\item exact $1/q$ has \textbf{infinite variance} ($q\approx 21(1-F)^2$ in the tail);
+\item $q$ estimated from censored, pooled lengths is miscalibrated; capping adds bias.
+\end{itemize}
+A hard deadline gives $\pi=0$ for long responses: nothing can recover them.
+
+\medskip
+\textbf{$\eps$-wait (group-conditional).} With probability $\eps$ wait for all 8 and weight the
+would-be-dropped responses by $1/\eps$. Unbiased \emph{for each group}, needs no $q$; its error
+is zero-mean, RMS $\propto\sqrt{(1-\eps)/\eps}$.
+\fig[0.78]{fig6_synthetic_exact_bias}
+\src{SYNTHETIC 5-type policy, exact enumeration. \texttt{analysis/toy/FINDINGS\_SYNTHETIC.md}}
+}
+
+\block{Takeaways}{
+\begin{enumerate}[leftmargin=1.4em]
+\item A near-zero shift in mean reward can hide a large change in gradient direction.
+\item Exact reweighting needs a constant baseline and the true marginal $q$; group baselines,
+  caps and estimated $q$ reintroduce bias.
+\item $\eps$-wait is a simple unbiased fix that needs no $q$.
+\item Measure bias with many samples per prompt, not one batch.
+\end{enumerate}
+\src{Limits: one model and seed; LM-head gradients; frozen-model panel; no measured time.}
+}
+
+%% ---------------------------------------------------------------- column 2
+\column{0.38}
+\block{3. Same rollouts, different rule}{
+On identical rollouts (40 pilot groups, LM-head gradient), shortest-6 has cosine
+\textbf{0.56} with the full-group gradient, against \textbf{0.88--0.95} for 11 random-6 masks.
+Mean reward of the kept set moves by only $-0.03$ pp, but 17 of 106 informative groups lose all
+learning signal.
+\fig[0.62]{fig2_matched_gradient_cosine}
+\src{\texttt{results/metrics/matched\_grpo\_gradients\_*}; one batch: discrepancy, not bias.}
+}
+
+\block{4. Gradient panel: bias measured directly}{
+\PN{main}{prompts} GSM8K train prompts $\times$ \PN{main}{samples} responses from the frozen
+Qwen2.5-1.5B-Instruct
+(\ifmainmatched repetition penalty 1.0, as in training\else repetition penalty
+\PN{main}{reppen}; training uses 1.0, re-run pending\fi). Groups of 8 are resampled from each
+prompt's responses, so the true expected gradient $g$ and the exact $q$ are known.
+\begin{itemize}
+\item \textbf{Shortest-6 with $b=0.5$:} relative bias \textbf{\PN{main}{C1bbias}}
+  [\PN{main}{C1blo}, \PN{main}{C1bhi}], cosine \PN{main}{C1bcos} with $g$.
+  Kept-mean baseline: \PN{main}{C1kmbias} (cosine \PN{main}{C1kmcos}).
+\item \textbf{Eq.\,2 in closed form:} baseline term \PN{main}{bt}$\,\|g\|$ (cosine
+  \PN{main}{cosbt} with $g$) vs reward--length term \PN{main}{rl}$\,\|g\|$.
+\item \textbf{Random-6 only rescales} ($0.25$--$0.38$, theory $1/4$, $3/8$; cosine 1.000).
+\item \textbf{$\eps$-wait is unbiased} (bias at its own Monte Carlo noise, $\le$
+  \PN{main}{C5gc2bias}); it beats shortest-6 after $\approx$\PN{main}{Xgcfiveb} groups
+  ($\eps=0.5$).
+\item \textbf{Exact $1/q$ is unbiased but very noisy:} variance \PN{main}{varratio}$\times$
+  shortest-6's; it wins only after $\approx$\PN{main}{Xhtb} groups.
+\item \textbf{Cap 10 costs \PN{main}{C4starbias}} of bias with exact $q$; KM-estimated $q$:
+  \PN{main}{C4kmbias}.
+\end{itemize}
+\fig[0.74]{fig8_panel_rmse_vs_groups}
+\fig[0.66]{fig10_panel_eq2_terms}
+\src{\texttt{analysis/panel/PANEL\_RESULTS\_*.md}; LM-head score, sketched to 8,192 dims.}
+}
+
+%% ---------------------------------------------------------------- column 3
+\column{0.31}
+\block{5. What gets dropped in practice}{
+In the 40-prompt pilot the two longest responses were \textbf{14.6 pp} less often correct
+[$-24.2$, $-4.6$]. In 300 training groups the gap vanishes: $-0.1$ pp [$-3.9$, $+3.8$]; the
+least accurate responses are the very \emph{shortest}.
+\ifcomparison
+On the same \SCprompts{} panel prompts, the longest-2-vs-shortest-6 gap is
+\SC{long2short6}{a}{v} pp with repetition penalty 1.1 and \SC{long2short6}{b}{v} pp with 1.0
+(paired difference \SC{long2short6}{d}{v} [\SC{long2short6}{d}{lo}, \SC{long2short6}{d}{hi}]).
+\else
+The pilot was sampled with repetition penalty 1.1, training with 1.0; a paired panel re-run
+tests whether the penalty explains the gap.
+\fi
+\fig[0.72]{fig1_reward_by_length_rank}
+\src{\texttt{analysis/real/ROLLOUT\_DIAGNOSTICS.md}}
+}
+
+\block{6. Does it matter for accuracy?}{
+After 150 training groups (1 prompt per step, one seed), held-out GSM8K accuracy
+(1,191 questions) cannot separate any rule from full-group: all paired 95\% CIs contain 0.
+Only full-group vs pretrained is distinguishable ($+1.8$ pp). At 150 groups every rule's
+gradient RMSE is $\ge$\PN{main}{minrmseA}$\,\|g\|$: power, not absence of bias.
+\fig[0.74]{fig5_confirmatory_accuracy}
+}
+
+\block{7. Time saved? (SIMULATED)}{
+Decode iterations per step from real lengths: 23\% saved at 1 prompt/step, 44\% at 128,
+below the exponential model's 55\%. A binding length cap removes the saving
+(36\%\,$\to$\,0\% at cap 512). \textbf{No speed-up was measured.}
+\fig[0.6]{fig9_simulated_wait_savings}
+}
+
+\end{columns}
+\end{document}

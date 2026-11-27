@@ -1,0 +1,449 @@
+% Final report, CMSC 35428 (6 Dec 2026). Build: make -C paper report   [Aniket]
+% Gradient-panel numbers come from numbers.tex (paper/make_numbers.py). Every other number is
+% copied from the committed result file cited next to it (see docs/report_draft.md).
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,enumitem,microtype}
+\usepackage[hyphens]{url}\def\UrlBreaks{\do\/\do\_\do\.\do-}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=small,labelfont=bf]{caption}
+\graphicspath{{../results/figures/pdf/}}
+\setlist{itemsep=2pt, topsep=4pt}
+\input{numbers.tex}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\src}[1]{{\small[\path{#1}]}}
+
+\title{Don't Wait for the Slowest, Don't Trust the Fastest:\\ Straggler-Dropping Bias in GRPO}
+\author{Aniket Agrawal \and Tipireddy Shiva Rama Krishna Reddy \and Deepanshu Raj\\[2pt]
+  {\small CMSC 35428 / DATA 35428, University of Chicago}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+GRPO waits for all $G$ sampled responses per prompt, so a few long responses set the step
+time. A tempting shortcut, borrowed from K-sync SGD, keeps the $K$ responses that finish first.
+We show that this rule changes the GRPO gradient estimator whenever response length is related
+to reward or to the score. We derive the bias exactly, including token-count ties, and show
+that inverse-probability (Horvitz--Thompson) weighting removes it only under a constant
+baseline and the true marginal keep probability. We identify three failure modes of the
+natural corrections: a biased leave-one-out baseline, infinite-variance weights, and
+miscalibrated keep probabilities estimated from censored lengths. A group-conditional
+$\eps$-wait estimator avoids all three. On GSM8K with Qwen2.5-1.5B-Instruct, shortest-6
+selection changes the realized gradient direction far more than random-6 does (cosine 0.56 vs
+0.88--0.95), although mean reward barely moves. A gradient panel of \PN{main}{prompts} prompts
+$\times$ \PN{main}{samples} responses measures bias and variance separately: shortest-6 with a
+constant baseline $b=0.5$ has relative bias \PN{main}{C1bbias} and an expected update nearly
+orthogonal to the true gradient (cosine \PN{main}{C1bcos}), while $\eps$-wait is unbiased within
+Monte Carlo error. Downstream accuracy after 150 training groups cannot distinguish the rules,
+which the panel attributes to noise, not absence of bias. No wall-clock savings are measured:
+all responses are generated before selection, and time savings are reported only as a
+simulation.
+\end{abstract}
+
+\section{Introduction}
+Group Relative Policy Optimization (GRPO; Shao et al., 2024) samples a group of $G$ responses
+for each prompt and computes advantages relative to the group. A step cannot finish until the
+last response has finished decoding. Response lengths are long-tailed, so a few long responses
+decide how long each step takes. An obvious shortcut is the K-sync idea from distributed SGD
+(Chen et al., 2016; Dutta et al., 2018): keep the first $K$ responses that finish and drop the
+rest.
+
+The analysis behind K-sync SGD assumes that how fast a worker finishes is independent of what it
+computed. That assumption fails for rollouts. A slow response is a long response, and length is
+related both to whether the answer is correct and to the direction of the response's score
+$\nabla\log\pi$. Dropping the slowest responses therefore selects on the quantity being
+estimated. The resulting bias is easy to miss, because the kept responses look like a normal,
+slightly smaller batch. On our matched GSM8K rollouts, shortest-6 changes the mean reward of the
+kept set by only $-0.03$\,pp, yet its gradient has cosine 0.56 with the full-group gradient,
+against 0.88--0.95 for keeping a random 6 (Section~\ref{sec:matched}).
+
+We study this shortcut by generating all $G$ responses and applying each dropping rule inside
+the loss. We therefore always know what the full-group update would have been, and can measure
+the bias directly rather than infer it from final accuracy. Our contributions are:
+\begin{enumerate}
+\item \textbf{Exact keep probabilities and a bias decomposition.} Under shortest-$K$, a
+  response's keep probability $q$ is a binomial tail in its length quantile, with an exact
+  multinomial form for ties. The bias splits into a reward--length term and a baseline term; the
+  baseline term pushes probability toward rarely-kept responses (Section~\ref{sec:theory}).
+\item \textbf{When reweighting works, and three ways it fails:} weighted leave-one-out
+  baselines, infinite-variance $1/q$ weights, and keep probabilities estimated from censored,
+  pooled lengths (with capping).
+\item \textbf{A group-conditional $\eps$-wait estimator} that is unbiased given the group and
+  needs no model of $q$.
+\item \textbf{Measurements on GSM8K:} matched-rollout comparisons, a gradient panel that measures
+  each rule's bias and variance against a known population, training runs with paired
+  evaluation, and a separately reported simulation of the time savings.
+\end{enumerate}
+
+\section{Related work}
+\paragraph{Stragglers in distributed SGD.} Synchronous SGD with backup workers drops the slowest
+gradients at every step (Chen et al., 2016), and Dutta et al.\ (2018) analyse the error--runtime
+trade-off of K-sync and K-async SGD. Both assume runtimes independent of the gradients, which is
+the assumption that fails here.
+
+\paragraph{Response length in RL for reasoning.} With GRPO, response length tends to grow as
+reasoning improves (DeepSeek-AI, 2025). Dr.\ GRPO (Liu et al., 2025) identifies a different
+length bias, from per-response length and standard-deviation normalisation; we train with its
+loss to keep that bias out. DAPO (Yu et al., 2025) masks truncated over-long samples, itself a
+length-dependent filter.
+
+\paragraph{Systems for long-tail rollouts.} Several systems avoid discarding stragglers: Kimi
+k1.5 continues unfinished rollouts in later iterations (Kimi Team, 2025); APRIL over-provisions
+requests and recycles the unfinished ones (Zhou et al., 2025); RollPacker moves long-tail prompts
+into separate rounds (Gao et al., 2025); TailSieve routes likely tails using partial rollouts
+(Xu et al., 2026); and straggler-aware group sizing adapts $G$ online (Khan et al., 2026). DARTS
+selects by length on purpose to encourage concise answers, and reports that the
+length--correctness relation varies across prompts (Wang et al., 2026). Fully asynchronous
+systems such as AReaL (Fu et al., 2025) and SAO (Hou et al., 2026) train on stale rollouts
+instead, where heavy-tailed importance weights become the main problem (Huang et al., 2026; He
+et al., 2026). A recent survey notes that truncation, filtering and trajectory selection can
+change the objective, and recommends random controls that remove the same amount of work
+(Gholipour et al., 2026); our random-6 condition plays that role.
+
+\paragraph{Correcting selection bias.} Inverse-probability weighting is unbiased when inclusion
+probabilities are known (Horvitz and Thompson, 1952); truncated importance sampling trades bias
+for variance (Ionides, 2008). Dropped responses are right-censored lengths, which makes
+Kaplan--Meier estimation (Kaplan and Meier, 1958) a natural way to estimate keep probabilities.
+
+\paragraph{Gap.} Existing systems either avoid dropping stragglers or select by length
+deliberately. We are not aware of work that measures the gradient bias of simply keeping the
+first $K$ of $G$, explains its direction, or corrects it at the estimator level.
+
+\section{Theory}\label{sec:theory}
+Derivations and exact-enumeration tests are in \texttt{docs/derivation.md} and
+\texttt{tests/}; numbers in this section come from synthetic models only.
+
+\paragraph{Setup.} For a prompt $x$ the policy samples $G$ i.i.d.\ responses $y_i$ with length
+$L_i\sim F$, reward $r_i\in\{0,1\}$ and score $s_i=\nabla_\theta\log\pi_\theta(y_i\mid x)$,
+$\E[s]=0$. The target is $\nabla J=\E[rs]=\E[(r-b)s]$ for any constant $b$.
+
+\paragraph{Keep probability.} Response $i$ is kept by shortest-$K$ iff at most $K-1$ of the
+other $G-1$ responses are shorter, so
+\begin{equation}
+q(L)=\Pr\big[\mathrm{Bin}(G-1,F(L))\le K-1\big],\qquad \E[q(L)]=K/G. \label{eq:q}
+\end{equation}
+With integer token counts and uniform random tie-breaking, let $a$ and $t$ be the numbers of
+other responses strictly shorter than and tied with $l$; then
+$q(l)=\sum_{a,t}\mathrm{Mult}(a,t,G-1-a-t;\,p_<,p_=,p_>)\,\mathrm{clip}\big(\tfrac{K-a}{t+1},0,1\big)$.
+At a length cap with positive mass, $q(\mathrm{cap})>0$, whereas (\ref{eq:q}) with $F=1$ gives 0.
+
+\paragraph{Bias of the kept set.} Because selection depends only on lengths and the others are
+i.i.d., $\E[\mathbf 1\{i\in S\}h_i]=\E[q(L_i)h_i]$ for any per-response $h$. With $h=(r-b)s$ and
+a constant $b$, the kept-set mean has bias
+\begin{equation}
+\mathrm{Bias}(b)=\underbrace{\frac{\mathrm{Cov}(q,\,rs)}{\E[q]}}_{\text{reward--length}}
+-\;b\,\underbrace{\frac{\E[qs]}{\E[q]}}_{\text{baseline term}},\qquad
+\frac{\E[qs]}{\E[q]}=\nabla_\theta\log\E_\pi[q(L)]\ (q\text{ fixed}). \label{eq:bias}
+\end{equation}
+The bias vanishes when $q$ does not depend on the response, which is the K-sync assumption. The
+baseline term is not harmless: with rewards in $\{0,1\}$ and $b>0$ it moves probability away from
+the direction that raises the chance of being kept, i.e.\ toward rarely-kept responses, which
+are never penalised because they are never seen.
+
+\paragraph{Horvitz--Thompson (HT) correction.} The estimator
+$\hat g_{\mathrm{HT}}=\frac1G\sum_{i\in S}(r_i-b)s_i/\pi_i$ satisfies $\E[\hat g_{\mathrm{HT}}]=\nabla J$
+exactly when (i) $\pi_i$ is the true marginal inclusion probability of the rule actually run
+(tie-aware), (ii) $\pi>0$ wherever $h\ne0$, (iii) $b$ does not depend on the current group, and
+(iv) the denominator is the constant $G$. Each condition is used in the proof and checked by
+exact enumeration to $\sim10^{-16}$.
+
+\paragraph{Failure modes.}
+\begin{enumerate}
+\item \emph{Group baselines.} The weighted leave-one-out baseline
+  $b_{-i}=\sum_{j\in S\setminus i}w_jr_j/\sum_{j\in S\setminus i}w_j$ is a function $\beta(O)$ of
+  the other responses whenever $i$ is kept, and the HT bias becomes
+  $-\mathrm{Cov}\big(\beta(O),g(T(O))\big)$ with $g(T)=\E[\mathbf 1\{L<T\}s/q(L)]$ and $T$ the
+  $K$-th shortest of the others. It is zero only if the baseline is constant or length is
+  independent of the score (8.5\% relative bias in a 5-type synthetic model).
+\item \emph{Tail weights.} As $F\to1$, $q\approx\binom{G-1}{G-K}(1-F)^{G-K}$ ($21(1-F)^2$ for
+  $G=8,K=6$), so $\E[1/q]=\infty$ and $\Pr(w>t\mid\text{kept})\propto t^{-3/2}$: exact HT weights
+  have finite mean and \emph{infinite variance} for continuous unbounded lengths. Sample
+  variances grow with the sample size.
+\item \emph{Estimated $q$.} A real system never sees dropped lengths. Censoring is independent
+  within a prompt (a dropped response is censored at the group's $K$-th shortest length), but
+  pooling across prompts after normalising by the $\lceil K/2\rceil$-th shortest length
+  miscalibrates $q$ even in an exact scale family (synthetic MAE 0.077). Capping $w\le c$ adds a
+  bias $-\E[(1-c\pi)_+h]$ that falls entirely on long responses.
+\item \emph{Deadlines.} A fixed time deadline keeps $L\le D$, so $\pi=0$ beyond $D$ and no
+  reweighting can recover the bias $-\E[h\,\mathbf 1\{L>D\}]$.
+\end{enumerate}
+
+\paragraph{$\eps$-wait.} With probability $\eps$ (one coin per step) the step waits for all $G$
+responses. Weighting by the marginal $\pi=\eps+(1-\eps)q$ is unbiased but needs $q$. The
+group-conditional variant instead weights the would-be-dropped set $D$ of a waited step by
+$1/\eps$:
+$\hat g_c=\frac1G\big[\sum_{i\notin D}h_i+\frac{c}{\eps}\sum_{i\in D}h_i\big]$ with
+$c\sim\mathrm{Bern}(\eps)$, so $\E[\hat g_c\mid\text{group}]=\hat g_{\mathrm{full}}$. It needs no
+$q$, and its extra variance is pure coin noise, $\frac{1-\eps}{\eps}\E\|d\|^2$ with
+$d=\frac1G\sum_{i\in D}h_i$. Over $N$ groups shortest-$K$'s error grows like $N\|\E d\|$ and
+$\eps$-wait's like $\sqrt N$, so the unbiased estimator wins once
+$N>N^*\approx\frac{1-\eps}{\eps}\E\|d\|^2/\|\E d\|^2$.
+
+\paragraph{Scale factors.} Some rules only rescale the gradient: full group with a group-mean
+baseline gives $(1-1/G)\nabla J$; random-$K$ with a kept-mean baseline and denominator $G$ gives
+$\frac{K-1}{G}\nabla J$. Relative errors must therefore be reported with cosine or a
+scale-matched error.
+
+\section{Experimental setup}\label{sec:setup}
+\paragraph{Model, data, sampling.} Qwen2.5-1.5B-Instruct (Qwen Team, 2024; pinned revision) on
+GSM8K (Cobbe et al., 2021), with a system prompt and one worked example, temperature 1.0,
+top-$p$ 0.95 and a binary exact-match reward.
+
+\paragraph{Training.} TRL \texttt{GRPOTrainer} with the Dr.\ GRPO loss (constant denominator,
+dropped responses kept in the batch with zero advantage), 150 optimizer steps of one prompt
+each, learning rate $10^{-6}$, seed 42, 2,048-token cap, one H100. Conditions: C0 full group;
+C1 shortest-6; C2 random-6; C5 $\eps$-wait with $\eps=0.5$ and group-conditional weights. Two
+baselines: group/kept mean (exploratory) and constant $b=0.5$ (confirmatory).
+\src{EXP.md}
+
+\paragraph{Offline diagnostics.} 40 pilot groups from the frozen model, LM-head gradients; C3
+and C4 HT use $q$ estimated from 20 calibration groups.
+
+\paragraph{Gradient panel.} \PN{main}{prompts} GSM8K training prompts $\times$
+\PN{main}{samples} responses (\PN{main}{responses} responses, cap \PN{main}{cap},
+\PN{main}{trunc}\% truncated) from the frozen model. The LM-head score of the exact sampled
+tokens is sketched to 8,192 dimensions with a Kronecker Gaussian projection and checked against
+CPU float32 autograd. Groups of 8 are resampled with replacement (20,000 per prompt) from each
+prompt's responses, so the population, its expected gradient $g$ and the exact $q$ are known,
+and an oracle (exact-$q$) HT estimator is available. Its measured bias,
+\PN{main}{floor} (\PN{main}{floorseed} with an independent seed), is the Monte Carlo floor.
+\ifmainmatched
+The panel samples with repetition penalty 1.0, as training does. An earlier panel on the same
+prompts sampled with the checkpoint's default penalty 1.1 (Section~\ref{sec:sampler}).
+\else
+\textbf{Caveat:} this panel was sampled with repetition penalty \PN{main}{reppen}, inherited
+from the checkpoint's \texttt{generation\_config.json}; training samples with 1.0. A
+training-matched re-run is pending (Section~\ref{sec:sampler}).
+\fi
+A 64 $\times$ 32 replication panel (1,024-token cap, the first 64 of the same prompts) is
+reported alongside. \src{analysis/panel/PANEL_RESULTS_*.md}
+
+\paragraph{Evaluation.} 1,191 held-out GSM8K test questions, greedy decoding, paired bootstrap
+over questions.
+
+\paragraph{Deviations from the proposal.} 1.5B instead of 0.5B model; 2,048-token cap; one
+prompt per step for 150 steps instead of 32 for 300; one seed instead of three; C5 with
+$\eps=0.5$ and group-conditional weights; C3 and C4 offline only.
+
+\section{Results}
+\subsection{What is dropped}
+In the 40-prompt pilot, the two longest responses of each group were 14.6\,pp less often correct
+than the six shortest ($[-24.2,-4.6]$). In 300 full-group training groups the gap vanishes
+($-0.1$\,pp $[-3.9,+3.8]$), and the least accurate responses are the very shortest
+(Figure~\ref{fig:dropped}). All conditions drift by $+8$ to $+16$ tokens over 150 steps; no
+differential length drift is visible with one seed. \src{analysis/real/ROLLOUT_DIAGNOSTICS.md}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.7\linewidth]{fig1_reward_by_length_rank}
+\caption{Reward rate by within-group length rank. Shortest-6 drops ranks 7--8.}
+\label{fig:dropped}
+\end{figure}
+
+\subsection{Same rollouts, different rule}\label{sec:matched}
+On identical rollouts (40 pilot groups, kept-mean baseline), shortest-6's gradient has cosine
+0.56 with the full-group gradient, against 0.88--0.95 for 11 random-6 masks
+(Figure~\ref{fig:matched}); with $b=0.5$ (20 groups) the values are 0.84 vs 0.92. The kept set's
+mean reward moves by only $-0.03$\,pp, but 17 of 106 informative groups lose all their learning
+signal. These are finite-sample discrepancies on one batch, not population bias.
+\src{EXP.md; results/metrics/matched_grpo_gradients_*}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.62\linewidth]{fig2_matched_gradient_cosine}
+\caption{Cosine of each rule's gradient with the full-group gradient on the same 40 groups.}
+\label{fig:matched}
+\end{figure}
+
+\subsection{Estimated-$q$ corrections}
+Pooled-ECDF and censored-KM HT produce near-uniform weights on these groups (max 3.8 and 2.4;
+ESS 5.75 and 5.86 of 6) and barely change shortest-6 (cosine 0.82 and 0.85 vs 0.84). On real
+training lengths, KM is calibrated in aggregate ($\E[\mathbf 1\{\text{kept}\}w]=1.01$ and 0.98)
+but over-predicts mid-range $q$; the uncensored pooled ECDF assigns $q=0$ to new extremes, so it
+fails positivity. \src{results/metrics/censored_length_km_*; analysis/real/ROLLOUT_DIAGNOSTICS.md}
+
+\subsection{Gradient panel: bias and variance measured directly}\label{sec:panel}
+Table~\ref{tab:panel} reports relative bias $\|\E[\hat g]-g\|/\|g\|$ with a 95\% bootstrap CI over
+prompts, the cosine of $\E[\hat g]$ with $g$, the per-group variance $\mathrm{tr\,Var}/\|g\|^2$,
+and $\mathrm{RMSE}_N=\sqrt{\mathrm{bias}^2+\mathrm{var}/N}$ for $N$ averaged groups.
+
+\begin{table}[t]\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+rule & rel.\ bias [95\% CI] & cosine & var & RMSE$_{150}$ & RMSE$_{4800}$ & bias, 64$\times$32\\
+\midrule
+C0 full, $b=0.5$ & \PN{main}{C0bbias}$^\dagger$ & \PN{main}{C0bcos} & \PN{main}{C0bvar} & \PN{main}{C0brmseA} & \PN{main}{C0brmseB} & \PN{small}{C0bbias}\\
+C1 shortest-6, kept mean & \PN{main}{C1kmbias} [\PN{main}{C1kmlo}, \PN{main}{C1kmhi}] & \PN{main}{C1kmcos} & \PN{main}{C1kmvar} & \PN{main}{C1kmrmseA} & \PN{main}{C1kmrmseB} & \PN{small}{C1kmbias}\\
+C1 shortest-6, $b=0.5$ & \PN{main}{C1bbias} [\PN{main}{C1blo}, \PN{main}{C1bhi}] & \PN{main}{C1bcos} & \PN{main}{C1bvar} & \PN{main}{C1brmseA} & \PN{main}{C1brmseB} & \PN{small}{C1bbias}\\
+C2 random-6, $b=0.5$ & \PN{main}{C2bbias} [\PN{main}{C2blo}, \PN{main}{C2bhi}] & \PN{main}{C2bcos} & \PN{main}{C2bvar} & \PN{main}{C2brmseA} & \PN{main}{C2brmseB} & \PN{small}{C2bbias}\\
+C3$^*$ exact $q$, $b=0.5$ & \PN{main}{C3bbias}$^\dagger$ & \PN{main}{C3bcos} & \PN{main}{C3bvar} & \PN{main}{C3brmseA} & \PN{main}{C3brmseB} & \PN{small}{C3bbias}\\
+C3$^*$ exact $q$, weighted LOO & \PN{main}{C3wloobias} [\PN{main}{C3wloolo}, \PN{main}{C3wloohi}] & \PN{main}{C3wloocos} & \PN{main}{C3wloovar} & \PN{main}{C3wloormseA} & \PN{main}{C3wloormseB} & \PN{small}{C3wloobias}\\
+C4$^*$ exact $q$, cap 10 & \PN{main}{C4starbias} [\PN{main}{C4starlo}, \PN{main}{C4starhi}] & \PN{main}{C4starcos} & \PN{main}{C4starvar} & \PN{main}{C4starrmseA} & \PN{main}{C4starrmseB} & \PN{small}{C4starbias}\\
+C4 KM (window 20), cap 10 & \PN{main}{C4kmbias} [\PN{main}{C4kmlo}, \PN{main}{C4kmhi}] & \PN{main}{C4kmcos} & \PN{main}{C4kmvar} & \PN{main}{C4kmrmseA} & \PN{main}{C4kmrmseB} & \PN{small}{C4kmbias}\\
+C5 $\eps=0.5$, group-cond. & \PN{main}{C5gc5bias}$^\dagger$ & \PN{main}{C5gc5cos} & \PN{main}{C5gc5var} & \PN{main}{C5gc5rmseA} & \PN{main}{C5gc5rmseB} & \PN{small}{C5gc5bias}\\
+C5 $\eps=0.2$, group-cond. & \PN{main}{C5gc2bias}$^\dagger$ & \PN{main}{C5gc2cos} & \PN{main}{C5gc2var} & \PN{main}{C5gc2rmseA} & \PN{main}{C5gc2rmseB} & \PN{small}{C5gc2bias}\\
+\bottomrule
+\end{tabular}
+\caption{Gradient panel (\PN{main}{prompts} prompts $\times$ \PN{main}{samples} responses,
+repetition penalty \PN{main}{reppen}); last column: 64 $\times$ 32 panel (penalty 1.1).
+$^\dagger$Unbiased rule: the value is its Monte Carlo noise (a bootstrap CI of a norm cannot
+reach 0). RMSE$_{150}$: one of our training runs; RMSE$_{4800}$: the proposal's 32 prompts
+$\times$ 150 steps.}
+\label{tab:panel}
+\end{table}
+
+\paragraph{Unbiased rules sit at their own Monte Carlo noise.} For full-group with $b=0.5$ or
+RLOO, exact-$q$ HT and both $\eps$-wait variants, the measured bias is consistent with
+$\sqrt{\mathrm{var}/(20{,}000\cdot\text{prompts})}$, the norm expected from resampling noise
+alone.
+
+\paragraph{Known scale factors are recovered.} Full group with a group-mean baseline has relative
+bias \PN{main}{C0gmbias} (theory $1/8$); random-6 has \PN{main}{C2kmbias} with a kept-mean
+baseline (theory $3/8$) and \PN{main}{C2bbias} with $b=0.5$ (theory $1/4$). Their scale-matched
+errors are at most \PN{main}{maxscaleerr}: these rules change only the step size.
+
+\paragraph{Shortest-6 changes the direction.} Its scale-matched error is \PN{main}{C1kmscale}
+with the kept-mean baseline and \PN{main}{C1bscale} with $b=0.5$. Eq.~(\ref{eq:bias}) in closed
+form (exact $q$, no resampling) gives a reward--length term of \PN{main}{rl}
+$[\PN{main}{rllo},\PN{main}{rlhi}]\,\|g\|$ and a baseline term of \PN{main}{bt}
+$[\PN{main}{btlo},\PN{main}{bthi}]\,\|g\|$ with cosine \PN{main}{cosbt} to $g$
+(Figure~\ref{fig:eq2}): the ``be kept'' direction $\E[qs]$ is aligned with $g$, so
+$-b\,\E[qs]$ points against it. In this panel the longest quarter of each prompt's responses is
+\PN{main}{quartergap}\,pp less often correct than the rest. The closed form (\PN{main}{relG},
+cosine \PN{main}{cosG}) matches the resampled estimate.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.75\linewidth]{fig10_panel_eq2_terms}
+\caption{The two terms of Eq.~(\ref{eq:bias}) for shortest-6, in closed form.}
+\label{fig:eq2}
+\end{figure}
+
+\paragraph{The failure modes appear on real gradients.} Weighted LOO is biased even with exact
+$q$ (\PN{main}{C3wloobias}). Exact $1/q$ weights are very noisy: per-group variance
+\PN{main}{C3bvar}, \PN{main}{varratio}$\times$ that of shortest-6 with $b=0.5$. This variance grew
+\htvargrowth-fold from the 32-response panel (\PN{small}{C3bvar}) to the 64-response panel
+(\PN{pen}{C3bvar}), as infinite-variance weights predict: a larger sample reaches smaller $q$.
+Capping at 10 costs \PN{main}{C4starbias} of bias with exact $q$; KM-estimated $q$ gives
+\PN{main}{C4kmbias} (window 160: \PN{main}{C4kmlongbias}), so the cap, not the estimate of $q$,
+dominates C4's error. HT-LOO is \PN{main}{C3htloobias} with per-group variance
+\PN{main}{C3htloovar}, only loosely resolved at 20,000 resamples.
+
+\paragraph{Bias does not average out; noise does.} Setting the RMSEs equal, group-conditional
+$\eps=0.5$ beats shortest-6 ($b=0.5$) once more than about \PN{main}{Xgcfiveb} groups are averaged
+(\PN{main}{Xgcfivekm} against the kept-mean variant); $\eps=0.2$ needs about \PN{main}{Xgctwob}
+(\PN{main}{Xgctwokm}), and exact-$q$ HT about \PN{main}{Xhtb} (\PN{main}{Xhtkm})
+(Figure~\ref{fig:rmse}).
+
+\paragraph{Power.} At $N=150$ groups every rule has relative RMSE at least
+\PN{main}{minrmseA}\,$\|g\|$ (full group with $b=0.5$: \PN{main}{C0brmseA}): noise of the order of
+the gradient itself.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.85\linewidth]{fig8_panel_rmse_vs_groups}
+\caption{Relative RMSE as a function of the number of averaged groups, from each rule's
+measured bias and variance. Biased rules level off at their bias.}
+\label{fig:rmse}
+\end{figure}
+
+\subsection{Downstream accuracy}
+Paired differences against full-group training (pp, 95\% CI over 1,191 questions): shortest-6
+$-0.42$ $[-2.02,+1.26]$; random-6 $-0.76$ $[-2.35,+0.84]$; $\eps$-wait $-0.50$ $[-2.18,+1.09]$
+(Figure~\ref{fig:acc}). Only full-group vs pretrained is distinguishable: $+1.76$
+$[+0.17,+3.36]$. \src{results/metrics/gsm8k_confirmatory_paired_comparison_*}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.72\linewidth]{fig5_confirmatory_accuracy}
+\caption{Paired bootstrap accuracy differences on held-out GSM8K (one training seed).}
+\label{fig:acc}
+\end{figure}
+
+\subsection{Simulated time savings (not measured)}
+As a proxy, we count decode iterations per step (the slowest prompt's 6th- vs 8th-shortest
+length) on real logged lengths. With training lengths, keeping 6 of 8 saves 23\% $[21,26]$ at one
+prompt per step, rising to 44\% $[29,53]$ at 128 prompts per step, below the i.i.d.\ exponential
+model's 55--59\%. With pilot lengths and a binding 512-token cap the saving falls from 36\% to
+0\% at batch scale: a binding cap removes the tail that dropping saves. No speed-up was measured.
+\src{analysis/real/SIMULATED_WAIT.md}
+
+\section{The repetition penalty}\label{sec:sampler}
+Qwen2.5-Instruct ships a \texttt{generation\_config.json} with repetition penalty 1.1, and
+\texttt{generate()} fills every unset sampling field from it. TRL passes 1.0 explicitly, so
+training samples without a penalty, while our pilot and first panels inherited 1.1 (verified by
+building the effective generation config; \texttt{tests/test\_panel\_sampling.py}).
+\ifcomparison
+On the \SCprompts{} shared prompts, the paired differences (penalty 1.0 minus 1.1) are: mean
+length \SC{meanlength}{d}{v} $[\SC{meanlength}{d}{lo},\SC{meanlength}{d}{hi}]$ tokens, reward rate
+\SC{reward}{d}{v} $[\SC{reward}{d}{lo},\SC{reward}{d}{hi}]$, and longest-2-minus-shortest-6
+reward gap \SC{long2short6}{d}{v} $[\SC{long2short6}{d}{lo},\SC{long2short6}{d}{hi}]$\,pp (from
+\SC{long2short6}{a}{v} to \SC{long2short6}{b}{v}\,pp).
+\src{analysis/panel/panel_sampler_comparison_p128.md}
+\else
+A training-matched panel on the same prompts is pending; it will show how much of the pilot's
+length--reward gap (and of the panel's bias) is due to the penalty.
+\fi
+
+\section{Discussion}
+\paragraph{One batch is not bias.} On matched rollouts with $b=0.5$, shortest-6 had cosine 0.84
+with the full-group gradient, but its \emph{expected} update has cosine \PN{main}{C1bcos} with
+the true gradient. The two matched estimates share the same responses, so their noise is shared
+and inflates the matched cosine. Measuring bias needs many samples per prompt.
+
+\paragraph{Power.} At 150 training groups even full-group GRPO improves accuracy by only
+$\sim$1.8\,pp, and every rule's gradient RMSE is of the order of the gradient. ``No detectable
+difference in accuracy'' is a statement about power, not about the absence of bias.
+
+\paragraph{Practical correction.} HT with estimated $q$ under-corrects, and its caps add bias
+on long responses. Group-conditional $\eps$-wait is unbiased without modelling $q$; its cost is
+waiting for all responses in a fraction $\eps$ of steps, and its noise averages out.
+
+\section{Limitations}
+\begin{itemize}
+\item One model and one training seed; 150 training groups; LM-head gradients only.
+\item The panel uses a frozen model and treats each prompt's $S$ sampled responses as the
+  population, so the smallest keep probabilities (and the largest $1/q$ weights) are those of an
+  $S$-point distribution, and the exact-$q$ HT variance depends on $S$.
+\item The 64 $\times$ 32 panel was generated on Apple MPS: 224 of its 2,048 responses came from
+  chunks re-drawn after NaN sampling errors, and one prompt was re-scored in fp32.
+\item The pilot and the 1.1-penalty panels do not sample like training
+  (Section~\ref{sec:sampler}). Greedy evaluation of the pretrained model also used the 1.1
+  penalty; the fine-tuned checkpoints' saved configs were not checked.
+\item No measured time savings: all responses were generated in every condition.
+\end{itemize}
+
+{\sloppy\paragraph{Reproducibility.} \path{pytest -q}; \path{analysis/toy/run_findings.py};
+\path{analysis/real/rollout_diagnostics.py}; \path{analysis/panel/generate_panel.py},
+\path{verify_sketch.py}, \path{analyze_panel.py} and \path{compare_panels.py};
+\path{analysis/poster/make_figures.py}; \path{paper/make_numbers.py}; and the training and
+evaluation scripts in \path{scripts/} (EXP.md).\par}
+
+\section*{References}
+{\small\sloppy
+\begin{itemize}[leftmargin=1em, itemsep=1pt, label={}]
+\item J.\ Chen, X.\ Pan, R.\ Monga, S.\ Bengio, R.\ Jozefowicz. Revisiting distributed synchronous SGD. arXiv:1604.00981, 2016.
+\item K.\ Cobbe et al. Training verifiers to solve math word problems. arXiv:2110.14168, 2021.
+\item DeepSeek-AI. DeepSeek-R1: Incentivizing reasoning capability in LLMs via reinforcement learning. arXiv:2501.12948, 2025.
+\item S.\ Dutta, G.\ Joshi, S.\ Ghosh, P.\ Dube, P.\ Nagpurkar. Slow and stale gradients can win the race: Error-runtime trade-offs in distributed SGD. AISTATS, 2018.
+\item W.\ Fu et al. AReaL: A large-scale asynchronous reinforcement learning system for language reasoning. arXiv:2505.24298, 2025.
+\item W.\ Gao et al. RollPacker: Mitigating long-tail rollouts for fast, synchronous RL post-training. arXiv:2509.21009, 2025.
+\item N.\ Gholipour et al. Rollout efficiency in reinforcement learning for reasoning large language models: A taxonomy and future directions. arXiv:2609.25463, 2026.
+\item Q.\ He, R.\ Jin, J.\ Luo, S.\ Zou, Y.\ Liang. Asynchronous LLM post-training: Group-mass capping and convergence analysis. arXiv:2610.01896, 2026.
+\item D.\ G.\ Horvitz, D.\ J.\ Thompson. A generalization of sampling without replacement from a finite universe. JASA 47(260):663--685, 1952.
+\item Z.\ Hou, Y.\ Li, J.\ Tang, Y.\ Dong. Single-rollout asynchronous optimization for agentic reinforcement learning. arXiv:2607.07508, 2026.
+\item L.\ J.\ Huang, Z.\ Zhang, Q.\ Hu, S.\ Yang, S.\ Han. Stable asynchrony: Variance-controlled off-policy RL for LLMs. arXiv:2602.17616, 2026.
+\item E.\ L.\ Ionides. Truncated importance sampling. J.\ Comput.\ Graph.\ Stat.\ 17(2):295--311, 2008.
+\item E.\ L.\ Kaplan, P.\ Meier. Nonparametric estimation from incomplete observations. JASA 53(282):457--481, 1958.
+\item A.\ A.\ Khan et al. Faster synchronous on-policy RL via straggler-aware group sizing. arXiv:2606.02218, 2026.
+\item Kimi Team. Kimi k1.5: Scaling reinforcement learning with LLMs. arXiv:2501.12599, 2025.
+\item Z.\ Liu et al. Understanding R1-Zero-like training: A critical perspective. arXiv:2503.20783, 2025.
+\item Qwen Team. Qwen2.5 technical report. arXiv:2412.15115, 2024.
+\item Z.\ Shao et al. DeepSeekMath: Pushing the limits of mathematical reasoning in open language models. arXiv:2402.03300, 2024.
+\item Y.\ Wang et al. DARTS: Distribution-aware active rollout trajectory shaping for accelerating LLM reinforcement learning. arXiv:2605.30859, 2026.
+\item T.\ Xu et al. TailSieve: Partial-rollout-guided tail routing for LLM rollouts. arXiv:2608.22788, 2026.
+\item Q.\ Yu et al. DAPO: An open-source LLM reinforcement learning system at scale. arXiv:2503.14476, 2025.
+\item Y.\ Zhou et al. APRIL: Active partial rollouts in reinforcement learning to tame long-tail generation. arXiv:2509.18521, 2025.
+\end{itemize}}
+\end{document}

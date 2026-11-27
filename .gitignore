@@ -23,3 +23,12 @@ wandb/
 /data/
 # Editable-install metadata (pip install -e .)
 *.egg-info/
+# LaTeX build files (paper/)
+paper/*.aux
+paper/*.log
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.out
+paper/*.nav
+paper/*.snm
+paper/*.toc
