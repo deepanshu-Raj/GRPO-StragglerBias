@@ -72,7 +72,11 @@ def _save(fig, name: str) -> str:
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / name, dpi=200, bbox_inches="tight")
     (OUT / "pdf").mkdir(exist_ok=True)  # vector copy for the LaTeX poster and report
-    fig.savefig(OUT / "pdf" / name.replace(".png", ".pdf"), bbox_inches="tight")
+    fig.savefig(
+        OUT / "pdf" / name.replace(".png", ".pdf"),
+        bbox_inches="tight",
+        metadata={"CreationDate": None},
+    )
     plt.close(fig)
     return name
 
@@ -358,6 +362,69 @@ def _rep_pen_note(s: dict) -> str:
     return "" if rp == 1.0 else f", rep. penalty {rp:g} (training 1.0)"
 
 
+def fig_panel_steps(panel_dir: Path) -> str | None:
+    """Error of the update summed over N steps, one fresh prompt per step (stable scale)."""
+    import numpy as np
+
+    s = _load(panel_dir / "summary.json")
+    R = s["rules"]
+    series = [
+        ("Shortest-6, b = 0.5 (C1)", "C1 shortest-6, b=0.5", ORANGE),
+        ("Exact-q HT (C3*)", "C3* exact q, b=0.5", BLUE),
+        ("Censored-KM HT, cap 10 (C4)", "C4 KM (window 20 groups), cap 10, b=0.5", AQUA),
+        ("ε-wait 0.5, group-conditional (C5)", "C5 ε=0.5, group-conditional, b=0.5", YELLOW),
+    ]
+    N = np.logspace(0, 4, 200)
+
+    def err(d):
+        return np.sqrt(d["within_var"] + d["per_prompt"] ** 2 + (N - 1) * d["common_bias"] ** 2)
+
+    fig, ax = plt.subplots(figsize=(6.6, 3.8))
+    ends = []
+    ref = R["C0 full, b=0.5"]["decomposed"]
+    ax.plot(N, err(ref), color=AXIS, lw=2, zorder=1)
+    ends.append((err(ref)[-1], "full group", MUTED, 8))
+    for label, key, color in series:
+        d = R[key]["decomposed"]
+        y = err(d)
+        ax.plot(N, y, color=color, label=label)
+        tag = f"{label.split(' (')[0].split(',')[0]}  shared bias {d['common_bias']:.2f}"
+        ends.append((y[-1], tag, INK2, 7.5))
+    ax.axhline(1, color=MUTED, lw=1, ls=(0, (4, 3)), zorder=0)
+    ax.text(1.1, 1.08, "error = size of the true summed gradient", color=MUTED, fontsize=7.5)
+    ends.sort(key=lambda e: e[0])
+    ly = list(np.log10([e[0] for e in ends]))
+    for i in range(1, len(ly)):
+        ly[i] = max(ly[i], ly[i - 1] + 0.07)
+    for (_, tag, c, fs), yl in zip(ends, ly, strict=True):
+        ax.text(N[-1] * 1.05, 10**yl, tag, color=c, fontsize=fs, va="center")
+    for n, lab in ((150, "one run here"), (4800, "proposal scale")):
+        ax.axvline(n, color=GRID, lw=1, zorder=0)
+        ax.text(
+            n * 1.08,
+            0.02,
+            lab,
+            transform=ax.get_xaxis_transform(),
+            color=MUTED,
+            fontsize=7.5,
+            ha="left",
+            va="bottom",
+        )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_ylim(0.5, None)  # room below the error = signal line for the reference labels
+    ax.set_xlabel("training steps N (one fresh prompt each)")
+    ax.set_ylabel("error of summed update / (√N · rms ‖g_x‖)")
+    ax.set_title("Unbiased rules are noisier per step; shared bias grows with N")
+    _subtitle(
+        ax,
+        f"{s['prompts']} prompts × {s['samples_per_prompt'][0]} responses, frozen "
+        f"Qwen2.5-1.5B{_rep_pen_note(s)}; √(noise + per-prompt bias² + (N−1)·shared bias²)",
+    )
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=7.5)
+    return _save(fig, "fig8_panel_rmse_vs_groups.png")
+
+
 def fig_panel_rmse(panel_dir: Path) -> str | None:
     f = panel_dir / "summary.json"
     if not f.exists():
@@ -366,6 +433,8 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
 
     s = _load(f)
     R = s["rules"]
+    if "within_var" in R["C1 shortest-6, b=0.5"].get("decomposed", {}):
+        return fig_panel_steps(panel_dir)
     series = [
         ("Shortest-6 (C1)", "C1 shortest-6, b=0.5", ORANGE),
         ("Exact-q HT (C3*)", "C3* exact q, b=0.5", BLUE),
@@ -422,11 +491,53 @@ def fig_panel_rmse(panel_dir: Path) -> str | None:
     return _save(fig, "fig8_panel_rmse_vs_groups.png")
 
 
+def fig_panel_eq2_scaled(s: dict) -> str:
+    """Eq. 2 terms for shortest-6 relative to a typical prompt's own gradient norm."""
+    e0 = s["exact_eq2_shortest_k"]["b=0"]["decomposed"]
+    e5 = s["exact_eq2_shortest_k"]["b=0.5"]["decomposed"]
+    rows = [
+        ("reward–length term Cov(q, r·s)/E[q]", e5["reward_length_term"], BLUE),
+        ("baseline term −b·E[q·s]/E[q], b = 0.5", e5["baseline_term"], BLUE),
+        ("kept-set bias, b = 0", e0["bias"], ORANGE),
+        ("kept-set bias, b = 0.5", e5["bias"], ORANGE),
+    ]
+    fig, ax = plt.subplots(figsize=(6.4, 2.7))
+    for i, (_lab, d, color) in enumerate(rows):
+        y = len(rows) - 1 - i
+        v, se = d["per_prompt"], d["per_prompt_jk_se"]
+        ax.barh(y, v, height=0.5, color=color, zorder=2)
+        ax.plot([v - 1.96 * se, v + 1.96 * se], [y, y], color=INK, lw=1.2, zorder=3)
+        ax.plot([d["common_bias"]], [y], marker="|", markersize=16, mew=2.5, color=INK, zorder=4)
+        ax.text(
+            v + 1.96 * se + 0.03,
+            y,
+            f"{v:.2f}  (shared {d['common_bias']:.2f})",
+            va="center",
+            fontsize=8,
+            color=INK2,
+        )
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]])
+    ax.grid(axis="y", visible=False)
+    ax.set_xlim(0, max(r[1]["per_prompt"] for r in rows) * 1.45)
+    ax.set_xlabel(
+        "norm relative to a typical prompt's own gradient (bar: per prompt; tick: shared)"
+    )
+    ax.set_title("Shortest-6 in closed form: where the bias comes from")
+    _subtitle(
+        ax,
+        f"exact q, no resampling; {s['prompts']} prompts × {s['samples_per_prompt'][0]} "
+        f"responses{_rep_pen_note(s)}; whiskers: 95% jackknife CI over prompts",
+    )
+    return _save(fig, "fig10_panel_eq2_terms.png")
+
+
 def fig_panel_eq2(panel_dir: Path) -> str | None:
     f = panel_dir / "summary.json"
     if not f.exists() or "exact_eq2_shortest_k" not in _load(f):
         return None
     s = _load(f)
+    if "decomposed" in s["exact_eq2_shortest_k"]["b=0.5"]:
+        return fig_panel_eq2_scaled(s)
     e5 = s["exact_eq2_shortest_k"]["b=0.5"]  # with b = 0 the bias is the first bar alone
     rows = [
         ("reward–length term", e5, "reward_length_term_rel"),
@@ -529,21 +640,22 @@ CAPTIONS = {
         "`analysis/toy/FINDINGS_SYNTHETIC.md` §1."
     ),
     "fig8_panel_rmse_vs_groups.png": (
-        "Gradient panel (frozen model, many samples per prompt). Relative RMSE of each rule as "
-        "a function of the number of averaged groups N, from its measured bias and per-group "
-        "variance. Biased rules level off at their bias; unbiased rules keep improving. Exact-q "
-        "HT is drawn with its true bias of 0; the dashed line is its measured bias, i.e. the "
-        "Monte Carlo noise of the resampling for that rule (lower-variance rules have "
-        "proportionally lower noise). Uses the largest committed panel. Source: "
-        "`analysis/panel/PANEL_RESULTS_*.md`."
+        "Gradient panel (frozen model, many samples per prompt). Error of the update summed over "
+        "N training steps with one fresh prompt per step, from each rule's within-prompt noise, "
+        "per-prompt bias and shared (prompt-common) bias, all relative to a typical prompt's own "
+        "gradient norm. It is in units of √N times that norm, which is the size of the true "
+        "summed gradient when prompts share no gradient direction (as in the training-matched "
+        "panel); the dashed line marks error equal to signal. Noise and per-prompt bias grow "
+        "like √N; the shared bias grows like N. Uses the training-matched panel when committed. "
+        "Source: `analysis/panel/PANEL_RESULTS_*.md`."
     ),
     "fig10_panel_eq2_terms.png": (
         "Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep "
         "probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term "
-        "−b·E[q·s]/E[q], as norms relative to the true gradient. With b = 0.5 the baseline term "
-        "dominates and points away from g; with b = 0 the bias is the reward–length term alone. "
-        "Frozen model, LM-head score only. Source: "
-        "`analysis/panel/PANEL_RESULTS_*.md`."
+        "−b·E[q·s]/E[q], and the resulting kept-set bias at b = 0 and b = 0.5 (G-normalised, as "
+        "in training). Bars: per-prompt norm relative to a typical prompt's own gradient; ticks: "
+        "the part shared across prompts. The two terms partly cancel, so the bias is not their "
+        "sum. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`."
     ),
     "fig9_simulated_wait_savings.png": (
         "SIMULATED, not measured. Decode iterations saved per step by keeping the 6 shortest of "

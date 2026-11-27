@@ -78,6 +78,22 @@ def crossover(R: dict, a: str, b: str) -> float:
     return (A["var1"] - B["var1"]) / (B["rel_bias"] ** 2 - A["rel_bias"] ** 2)
 
 
+def step_crossover(A: dict, B: dict) -> tuple[float, float, float]:
+    """Steps N (one fresh prompt each) after which rule A's summed update has lower error than
+    rule B's: equal numerators W + pp^2 + (N-1) sb^2 (the denominator, the true summed
+    gradient, is the same for both). Range: B's shared bias at -/+ one jackknife SE."""
+
+    def n_star(sb_b: float) -> float:
+        gain = sb_b**2 - A["common_bias"] ** 2
+        cost = A["within_var"] + A["per_prompt"] ** 2 - B["within_var"] - B["per_prompt"] ** 2
+        if cost <= 0:
+            return 1.0
+        return 1 + cost / gain if gain > 0 else -1.0
+
+    sb, se = B["common_bias"], B["common_bias_jk_se"]
+    return n_star(sb), n_star(sb + se), n_star(max(sb - se, 0.0))
+
+
 def panel_macros(s: dict) -> dict[str, str]:
     R = s["rules"]
     out = {
@@ -107,6 +123,18 @@ def panel_macros(s: dict) -> dict[str, str]:
             f"{k}rmseA": f3(v["rmse_150"]),
             f"{k}rmseB": f3(v["rmse_4800"]),
         }
+        if "decomposed" in v:  # stable-scale bias (analyze_panel.decompose)
+            d = v["decomposed"]
+            out |= {
+                f"{k}pp": f3(d["per_prompt"]),
+                f"{k}ppse": f3(d["per_prompt_jk_se"]),
+                f"{k}sb": f3(d["common_bias"]),
+                f"{k}sbse": f3(d["common_bias_jk_se"]),
+            }
+            out["sg"], out["sgse"] = f2(d["common_grad"]), f2(d["common_grad_jk_se"])
+            if "within_var" in d:
+                out[f"{k}ppsm"] = f3(d["per_prompt_scale_matched"])
+                out[f"{k}noise"] = f"{math.sqrt(d['within_var']):.1f}"
     e = s["exact_eq2_shortest_k"]["b=0.5"]
     ci = e["reward_length_term_rel_ci95"], e["baseline_term_rel_ci95"], e["eq2_bias_rel_ci95"]
     out |= {
@@ -120,6 +148,8 @@ def panel_macros(s: dict) -> dict[str, str]:
         "eqb": f2(e["eq2_bias_rel"]),
         "relG": f3(e["rel_bias_G_normalised"]),
         "cosG": f3(e["cosine_G_normalised"]),
+        "relGzero": f3(s["exact_eq2_shortest_k"]["b=0"]["rel_bias_G_normalised"]),
+        "cosGzero": f3(s["exact_eq2_shortest_k"]["b=0"]["cosine_G_normalised"]),
         "Xgcfiveb": approx(crossover(R, "C5gc5", "C1b")),
         "Xgcfivekm": approx(crossover(R, "C5gc5", "C1km")),
         "Xgctwob": approx(crossover(R, "C5gc2", "C1b")),
@@ -132,6 +162,35 @@ def panel_macros(s: dict) -> dict[str, str]:
         # a lower bound: round down, so "RMSE >= x" stays true
         "minrmseA": f"{math.floor(100 * min(v['rmse_150'] for v in R.values())) / 100:.2f}",
     }
+    if "within_var" in R[RULES["C1b"]].get("decomposed", {}):
+        for key, (a_, b_) in {
+            "NXgcfiveb": ("C5gc5", "C1b"),
+            "NXgctwob": ("C5gc2", "C1b"),
+            "NXgcfivekm": ("C5gc5", "C1km"),
+            "NXhtb": ("C3b", "C1b"),
+        }.items():
+            mid, lo, hi = step_crossover(R[RULES[a_]]["decomposed"], R[RULES[b_]]["decomposed"])
+            out[key], out[key + "lo"], out[key + "hi"] = approx(mid), approx(lo), approx(hi)
+    dec = [v["decomposed"] for v in R.values() if "within_var" in v.get("decomposed", {})]
+    if dec:  # smallest summed-update error at N = 150 steps, in units of sqrt(N) rms |g_x|
+        e150 = [
+            math.sqrt(d["within_var"] + d["per_prompt"] ** 2 + 149 * d["common_bias"] ** 2)
+            for d in dec
+        ]
+        out["minerrA"] = f"{math.floor(10 * min(e150)) / 10:.1f}"  # lower bound: round down
+    for bk, tag in (("b=0", "zero"), ("b=0.5", "five")):
+        dec = s["exact_eq2_shortest_k"][bk].get("decomposed")
+        for term, short in (
+            ("bias", "bias"),
+            ("reward_length_term", "rl"),
+            ("baseline_term", "bt"),
+            ("eq2_bias", "eqb"),
+        ):
+            if dec and term in dec:
+                out[f"pp{short}{tag}"] = f2(dec[term]["per_prompt"])
+                out[f"pp{short}{tag}se"] = f2(dec[term]["per_prompt_jk_se"])
+                out[f"sb{short}{tag}"] = f2(dec[term]["common_bias"])
+                out[f"sb{short}{tag}se"] = f2(dec[term]["common_bias_jk_se"])
     return out
 
 

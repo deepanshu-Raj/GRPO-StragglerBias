@@ -100,6 +100,11 @@ experiments panel text, and the gradient panel run if we do it.
 
 ## 7. Gradient panel results (2026-11-19, 128 × 64 added 2026-11-20)
 
+> **Superseded (2026-11-27).** These panels were sampled with repetition penalty 1.1 (section 8)
+> and use ratios to the mean gradient. The training-matched results, on a stable per-prompt
+> scale, are in `analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64_rp1.md` and the report
+> (`paper/report.pdf`, section 5.4). Kept for the record.
+
 Full panel on RCC (128 prompts × 64 responses, 2,048-token cap, frozen model, RTX 6000):
 `analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64.md`. The earlier local run (64 × 32, 1,024
 cap, the first 64 of the same prompts) is `analysis/panel/PANEL_RESULTS_qwen1.5b_p64_s32.md`;
@@ -170,3 +175,20 @@ Consequences:
   explicitly (default `--repetition-penalty 1.0`), and `slurm/gradient_panel_rcc.sbatch`
   re-runs the 128 × 64 panel at 1.0 (`qwen1.5b_p128_s64_rp1`). Comparing the two panels on the
   same prompts isolates the penalty's effect on length, reward and bias.
+
+**Result (2026-11-27).** The training-matched re-run (`qwen1.5b_p128_s64_rp1`, job 63642618,
+repetition penalty 1.0, same 128 prompts) settles it. Paired per-prompt differences, penalty
+1.0 minus 1.1, 95% bootstrap CI over prompts (`analysis/panel/panel_sampler_comparison_p128.md`):
+
+| statistic | penalty 1.1 | penalty 1.0 | difference |
+|---|---|---|---|
+| mean length (tokens) | 158.7 | 109.6 | −49.1 [−57.5, −41.3] |
+| reward rate | 0.486 | 0.641 | +0.155 [+0.132, +0.177] |
+| Long2 − Short6 (pp) | −10.8 | +0.3 | +11.2 [+8.5, +13.9] |
+| longest quarter − rest (pp) | −13.0 | −0.0 | +13.0 [+9.6, +16.5] |
+
+At penalty 1.0 the frozen model's length (110), reward (0.64) and length–reward gap (≈ 0) match
+the training rollouts (≈ 110 tokens, 0.59–0.62, −0.1 pp). **The pilot's −14.6 pp gap, which
+motivated the study, is an artefact of the repetition penalty**, not a property of the policy
+that training samples from. For the evaluation, the open question is still whether the
+fine-tuned checkpoints' `generation_config.json` carries 1.1.

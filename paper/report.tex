@@ -34,16 +34,15 @@ that inverse-probability (Horvitz--Thompson) weighting removes it only under a c
 baseline and the true marginal keep probability. We identify three failure modes of the
 natural corrections: a biased leave-one-out baseline, infinite-variance weights, and
 miscalibrated keep probabilities estimated from censored lengths. A group-conditional
-$\eps$-wait estimator avoids all three. On GSM8K with Qwen2.5-1.5B-Instruct, shortest-6
-selection changes the realized gradient direction far more than random-6 does (cosine 0.56 vs
-0.88--0.95), although mean reward barely moves. A gradient panel of \PN{main}{prompts} prompts
-$\times$ \PN{main}{samples} responses measures bias and variance separately: shortest-6 with a
-constant baseline $b=0.5$ has relative bias \PN{main}{C1bbias} and an expected update nearly
-orthogonal to the true gradient (cosine \PN{main}{C1bcos}), while $\eps$-wait is unbiased within
-Monte Carlo error. Downstream accuracy after 150 training groups cannot distinguish the rules,
-which the panel attributes to noise, not absence of bias. No wall-clock savings are measured:
-all responses are generated before selection, and time savings are reported only as a
-simulation.
+$\eps$-wait estimator avoids all three. On GSM8K with Qwen2.5-1.5B-Instruct, a gradient panel
+of \PN{main}{prompts} prompts $\times$ \PN{main}{samples} responses, sampled as in training,
+measures bias and noise separately: shortest-6 moves each prompt's expected update by
+\PN{main}{C1bpp} of that prompt's gradient norm, mostly as a change of direction, while
+$\eps$-wait and exact-$q$ reweighting are unbiased. Per-step sampling noise is several times
+larger than the bias, which is consistent with 150 training steps not separating the rules in
+accuracy. The length--reward gap that motivated the study (long responses less often correct)
+came from the checkpoint's default repetition penalty, which training does not use. No
+wall-clock savings are measured; time savings are reported only as a simulation.
 \end{abstract}
 
 \section{Introduction}
@@ -207,22 +206,19 @@ and C4 HT use $q$ estimated from 20 calibration groups.
 
 \paragraph{Gradient panel.} \PN{main}{prompts} GSM8K training prompts $\times$
 \PN{main}{samples} responses (\PN{main}{responses} responses, cap \PN{main}{cap},
-\PN{main}{trunc}\% truncated) from the frozen model. The LM-head score of the exact sampled
-tokens is sketched to 8,192 dimensions with a Kronecker Gaussian projection and checked against
-CPU float32 autograd. Groups of 8 are resampled with replacement (20,000 per prompt) from each
-prompt's responses, so the population, its expected gradient $g$ and the exact $q$ are known,
-and an oracle (exact-$q$) HT estimator is available. Its measured bias,
-\PN{main}{floor} (\PN{main}{floorseed} with an independent seed), is the Monte Carlo floor.
+\PN{main}{trunc}\% truncated) from the frozen model,
 \ifmainmatched
-The panel samples with repetition penalty 1.0, as training does. An earlier panel on the same
-prompts sampled with the checkpoint's default penalty 1.1 (Section~\ref{sec:sampler}).
+sampled with repetition penalty 1.0 exactly as training samples (Section~\ref{sec:sampler}).
 \else
-\textbf{Caveat:} this panel was sampled with repetition penalty \PN{main}{reppen}, inherited
-from the checkpoint's \texttt{generation\_config.json}; training samples with 1.0. A
-training-matched re-run is pending (Section~\ref{sec:sampler}).
+\textbf{sampled with repetition penalty \PN{main}{reppen}, unlike training (1.0)}.
 \fi
-A 64 $\times$ 32 replication panel (1,024-token cap, the first 64 of the same prompts) is
-reported alongside. \src{analysis/panel/PANEL_RESULTS_*.md}
+The LM-head score of the exact sampled tokens is sketched to 8,192 dimensions with a Kronecker
+Gaussian projection and checked against CPU float32 autograd. Groups of 8 are resampled with
+replacement (20,000 per prompt) from each prompt's responses, so each prompt's population, its
+gradient $g_x$ and the exact $q$ are known, and an oracle (exact-$q$) HT estimator is available.
+Two earlier panels on the same prompts, sampled with the checkpoint's default penalty 1.1
+(128 $\times$ 64, and 64 $\times$ 32 with a 1,024-token cap), are used for comparison.
+\src{analysis/panel/PANEL_RESULTS_*.md}
 
 \paragraph{Evaluation.} 1,191 held-out GSM8K test questions, greedy decoding, paired bootstrap
 over questions.
@@ -236,7 +232,8 @@ $\eps=0.5$ and group-conditional weights; C3 and C4 offline only.
 In the 40-prompt pilot, the two longest responses of each group were 14.6\,pp less often correct
 than the six shortest ($[-24.2,-4.6]$). In 300 full-group training groups the gap vanishes
 ($-0.1$\,pp $[-3.9,+3.8]$), and the least accurate responses are the very shortest
-(Figure~\ref{fig:dropped}). All conditions drift by $+8$ to $+16$ tokens over 150 steps; no
+(Figure~\ref{fig:dropped}). The pilot was sampled with a repetition penalty that training does
+not use; Section~\ref{sec:sampler} shows that the penalty explains the gap. All conditions drift by $+8$ to $+16$ tokens over 150 steps; no
 differential length drift is visible with one seed. \src{analysis/real/ROLLOUT_DIAGNOSTICS.md}
 
 \begin{figure}[t]\centering
@@ -266,86 +263,109 @@ training lengths, KM is calibrated in aggregate ($\E[\mathbf 1\{\text{kept}\}w]=
 but over-predicts mid-range $q$; the uncensored pooled ECDF assigns $q=0$ to new extremes, so it
 fails positivity. \src{results/metrics/censored_length_km_*; analysis/real/ROLLOUT_DIAGNOSTICS.md}
 
-\subsection{Gradient panel: bias and variance measured directly}\label{sec:panel}
-Table~\ref{tab:panel} reports relative bias $\|\E[\hat g]-g\|/\|g\|$ with a 95\% bootstrap CI over
-prompts, the cosine of $\E[\hat g]$ with $g$, the per-group variance $\mathrm{tr\,Var}/\|g\|^2$,
-and $\mathrm{RMSE}_N=\sqrt{\mathrm{bias}^2+\mathrm{var}/N}$ for $N$ averaged groups.
+\subsection{Gradient panel: bias and noise measured directly}\label{sec:panel}
+\paragraph{Choosing the scale.} The prompts' gradients share almost no direction: the shared
+part of the true gradient is \PN{main}{sg}~$\pm$~\PN{main}{sgse} of a typical prompt's gradient
+norm (penalty-1.1 panel: \PN{pen}{sg}). The norm of the panel's average gradient is therefore
+dominated by prompt-specific directions, and ratios to it are unstable. We measure every rule
+against the root-mean-square per-prompt gradient instead, and split its bias $d_x=\E_x[\hat
+g]-g_x$ into a \emph{per-prompt} part, $\sqrt{\sum_x\|d_x\|^2/\sum_x\|g_x\|^2}$ with Monte Carlo
+noise subtracted, and a \emph{shared} part, estimated from inner products between different
+prompts, $\frac{1}{n(n-1)}\sum_{x\ne y}d_x\!\cdot\!d_y$, so that prompt-specific and Monte Carlo
+noise cancel. Our training uses one fresh prompt per step, so the per-prompt part is the
+distortion of each step; the shared part is what adds up across steps. Uncertainties are
+jackknife standard errors over prompts. Table~\ref{tab:panel} also reports the per-prompt bias
+left after the best single rescaling and the within-prompt noise of one group.
 
-\begin{table}[t]\centering\small\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lcccccc}
+\begin{table}[t]\centering\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
 \toprule
-rule & rel.\ bias [95\% CI] & cosine & var & RMSE$_{150}$ & RMSE$_{4800}$ & bias, 64$\times$32\\
+ & \multicolumn{4}{c}{training-matched panel (penalty 1.0)} & penalty 1.1\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-6}
+rule & per-prompt bias & after rescaling & shared bias & noise & per-prompt bias\\
 \midrule
-C0 full, $b=0.5$ & \PN{main}{C0bbias}$^\dagger$ & \PN{main}{C0bcos} & \PN{main}{C0bvar} & \PN{main}{C0brmseA} & \PN{main}{C0brmseB} & \PN{small}{C0bbias}\\
-C1 shortest-6, kept mean & \PN{main}{C1kmbias} [\PN{main}{C1kmlo}, \PN{main}{C1kmhi}] & \PN{main}{C1kmcos} & \PN{main}{C1kmvar} & \PN{main}{C1kmrmseA} & \PN{main}{C1kmrmseB} & \PN{small}{C1kmbias}\\
-C1 shortest-6, $b=0.5$ & \PN{main}{C1bbias} [\PN{main}{C1blo}, \PN{main}{C1bhi}] & \PN{main}{C1bcos} & \PN{main}{C1bvar} & \PN{main}{C1brmseA} & \PN{main}{C1brmseB} & \PN{small}{C1bbias}\\
-C2 random-6, $b=0.5$ & \PN{main}{C2bbias} [\PN{main}{C2blo}, \PN{main}{C2bhi}] & \PN{main}{C2bcos} & \PN{main}{C2bvar} & \PN{main}{C2brmseA} & \PN{main}{C2brmseB} & \PN{small}{C2bbias}\\
-C3$^*$ exact $q$, $b=0.5$ & \PN{main}{C3bbias}$^\dagger$ & \PN{main}{C3bcos} & \PN{main}{C3bvar} & \PN{main}{C3brmseA} & \PN{main}{C3brmseB} & \PN{small}{C3bbias}\\
-C3$^*$ exact $q$, weighted LOO & \PN{main}{C3wloobias} [\PN{main}{C3wloolo}, \PN{main}{C3wloohi}] & \PN{main}{C3wloocos} & \PN{main}{C3wloovar} & \PN{main}{C3wloormseA} & \PN{main}{C3wloormseB} & \PN{small}{C3wloobias}\\
-C4$^*$ exact $q$, cap 10 & \PN{main}{C4starbias} [\PN{main}{C4starlo}, \PN{main}{C4starhi}] & \PN{main}{C4starcos} & \PN{main}{C4starvar} & \PN{main}{C4starrmseA} & \PN{main}{C4starrmseB} & \PN{small}{C4starbias}\\
-C4 KM (window 20), cap 10 & \PN{main}{C4kmbias} [\PN{main}{C4kmlo}, \PN{main}{C4kmhi}] & \PN{main}{C4kmcos} & \PN{main}{C4kmvar} & \PN{main}{C4kmrmseA} & \PN{main}{C4kmrmseB} & \PN{small}{C4kmbias}\\
-C5 $\eps=0.5$, group-cond. & \PN{main}{C5gc5bias}$^\dagger$ & \PN{main}{C5gc5cos} & \PN{main}{C5gc5var} & \PN{main}{C5gc5rmseA} & \PN{main}{C5gc5rmseB} & \PN{small}{C5gc5bias}\\
-C5 $\eps=0.2$, group-cond. & \PN{main}{C5gc2bias}$^\dagger$ & \PN{main}{C5gc2cos} & \PN{main}{C5gc2var} & \PN{main}{C5gc2rmseA} & \PN{main}{C5gc2rmseB} & \PN{small}{C5gc2bias}\\
+C0 full, $b=0.5$ & \PN{main}{C0bpp} & \PN{main}{C0bppsm} & \PN{main}{C0bsb} & \PN{main}{C0bnoise} & \PN{pen}{C0bpp}\\
+C0 full, group mean & \PN{main}{C0gmpp} & \PN{main}{C0gmppsm} & \PN{main}{C0gmsb} & \PN{main}{C0gmnoise} & \PN{pen}{C0gmpp}\\
+C1 shortest-6, kept mean & \PN{main}{C1kmpp}~$\pm$~\PN{main}{C1kmppse} & \PN{main}{C1kmppsm} & \PN{main}{C1kmsb}~$\pm$~\PN{main}{C1kmsbse} & \PN{main}{C1kmnoise} & \PN{pen}{C1kmpp}\\
+C1 shortest-6, $b=0.5$ & \PN{main}{C1bpp}~$\pm$~\PN{main}{C1bppse} & \PN{main}{C1bppsm} & \PN{main}{C1bsb}~$\pm$~\PN{main}{C1bsbse} & \PN{main}{C1bnoise} & \PN{pen}{C1bpp}\\
+C2 random-6, kept mean & \PN{main}{C2kmpp} & \PN{main}{C2kmppsm} & \PN{main}{C2kmsb} & \PN{main}{C2kmnoise} & \PN{pen}{C2kmpp}\\
+C2 random-6, $b=0.5$ & \PN{main}{C2bpp} & \PN{main}{C2bppsm} & \PN{main}{C2bsb} & \PN{main}{C2bnoise} & \PN{pen}{C2bpp}\\
+C3$^*$ exact $q$, $b=0.5$ & \PN{main}{C3bpp}~$\pm$~\PN{main}{C3bppse} & \PN{main}{C3bppsm} & \PN{main}{C3bsb} & \PN{main}{C3bnoise} & \PN{pen}{C3bpp}\\
+C3$^*$ exact $q$, weighted LOO & \PN{main}{C3wloopp}~$\pm$~\PN{main}{C3wlooppse} & \PN{main}{C3wlooppsm} & \PN{main}{C3wloosb} & \PN{main}{C3wloonoise} & \PN{pen}{C3wloopp}\\
+C3 group-ECDF $q$, weighted LOO & \PN{main}{C3ecdfwloopp}~$\pm$~\PN{main}{C3ecdfwlooppse} & \PN{main}{C3ecdfwlooppsm} & \PN{main}{C3ecdfwloosb} & \PN{main}{C3ecdfwloonoise} & \PN{pen}{C3ecdfwloopp}\\
+C4$^*$ exact $q$, cap 10 & \PN{main}{C4starpp}~$\pm$~\PN{main}{C4starppse} & \PN{main}{C4starppsm} & \PN{main}{C4starsb} & \PN{main}{C4starnoise} & \PN{pen}{C4starpp}\\
+C4 KM $q$ (window 20), cap 10 & \PN{main}{C4kmpp}~$\pm$~\PN{main}{C4kmppse} & \PN{main}{C4kmppsm} & \PN{main}{C4kmsb} & \PN{main}{C4kmnoise} & \PN{pen}{C4kmpp}\\
+C5 $\eps=0.5$, group-cond. & \PN{main}{C5gc5pp} & \PN{main}{C5gc5ppsm} & \PN{main}{C5gc5sb} & \PN{main}{C5gc5noise} & \PN{pen}{C5gc5pp}\\
+C5 $\eps=0.2$, group-cond. & \PN{main}{C5gc2pp} & \PN{main}{C5gc2ppsm} & \PN{main}{C5gc2sb} & \PN{main}{C5gc2noise} & \PN{pen}{C5gc2pp}\\
 \bottomrule
 \end{tabular}
-\caption{Gradient panel (\PN{main}{prompts} prompts $\times$ \PN{main}{samples} responses,
-repetition penalty \PN{main}{reppen}); last column: 64 $\times$ 32 panel (penalty 1.1).
-$^\dagger$Unbiased rule: the value is its Monte Carlo noise (a bootstrap CI of a norm cannot
-reach 0). RMSE$_{150}$: one of our training runs; RMSE$_{4800}$: the proposal's 32 prompts
-$\times$ 150 steps.}
+\caption{Gradient panel, all quantities relative to a typical prompt's own gradient norm.
+Per-prompt bias: each prompt's expected update vs its own gradient ($\pm$ jackknife SE over
+prompts); after rescaling: what remains after the best single rescaling; shared: the part
+common to all prompts; noise: within-prompt standard deviation of one group's estimate. Last
+column: the 128 $\times$ 64 panel sampled with repetition penalty 1.1.}
 \label{tab:panel}
 \end{table}
 
-\paragraph{Unbiased rules sit at their own Monte Carlo noise.} For full-group with $b=0.5$ or
-RLOO, exact-$q$ HT and both $\eps$-wait variants, the measured bias is consistent with
-$\sqrt{\mathrm{var}/(20{,}000\cdot\text{prompts})}$, the norm expected from resampling noise
-alone.
+\paragraph{Unbiased and rescaling rules behave as derived.} Full group with $b=0.5$ or RLOO,
+exact-$q$ HT and all four $\eps$-wait variants have per-prompt bias zero within error. Full
+group with a group-mean baseline (\PN{main}{C0gmpp}) and random-6 (\PN{main}{C2kmpp} with a
+kept-mean baseline, \PN{main}{C2bpp} with $b=0.5$) match the predicted scale factors $1/8$,
+$3/8$ and $1/4$ exactly, and nothing is left after rescaling: they change only the step size.
 
-\paragraph{Known scale factors are recovered.} Full group with a group-mean baseline has relative
-bias \PN{main}{C0gmbias} (theory $1/8$); random-6 has \PN{main}{C2kmbias} with a kept-mean
-baseline (theory $3/8$) and \PN{main}{C2bbias} with $b=0.5$ (theory $1/4$). Their scale-matched
-errors are at most \PN{main}{maxscaleerr}: these rules change only the step size.
-
-\paragraph{Shortest-6 changes the direction.} Its scale-matched error is \PN{main}{C1kmscale}
-with the kept-mean baseline and \PN{main}{C1bscale} with $b=0.5$. Eq.~(\ref{eq:bias}) in closed
-form (exact $q$, no resampling) gives a reward--length term of \PN{main}{rl}
-$[\PN{main}{rllo},\PN{main}{rlhi}]\,\|g\|$ and a baseline term of \PN{main}{bt}
-$[\PN{main}{btlo},\PN{main}{bthi}]\,\|g\|$ with cosine \PN{main}{cosbt} to $g$
-(Figure~\ref{fig:eq2}): the ``be kept'' direction $\E[qs]$ is aligned with $g$, so
-$-b\,\E[qs]$ points against it. In this panel the longest quarter of each prompt's responses is
-\PN{main}{quartergap}\,pp less often correct than the rest. The closed form (\PN{main}{relG},
-cosine \PN{main}{cosG}) matches the resampled estimate.
+\paragraph{Shortest-6 changes the direction of each step.} Its per-prompt bias is
+\PN{main}{C1bpp} with $b=0.5$ and \PN{main}{C1kmpp} with the kept-mean baseline, and
+\PN{main}{C1bppsm} remains after the best rescaling. Eq.~(\ref{eq:bias}) in closed form
+(Figure~\ref{fig:eq2}) locates the source: a reward--length term of \PN{main}{pprlfive} and a
+baseline term of \PN{main}{ppbtfive} (per prompt), which partly cancel. With $b=0$ the bias is
+the reward--length term alone (\PN{main}{ppbiaszero} after the $K/G$ rescaling), so here the
+constant baseline \emph{reduces} the bias (to \PN{main}{ppbiasfive}). The reward--length term
+is large even though long responses are not less often correct in this population
+(Section~\ref{sec:sampler}): it is the covariance of $q$ with $r\,s$, which depends on how the
+score direction varies with length, not only on the reward. In the penalty-1.1 panel the
+ordering was reversed (baseline term \PN{pen}{ppbtfive} vs reward--length \PN{pen}{pprlfive}),
+and $b=0.5$ increased the bias from \PN{pen}{ppbiaszero} to \PN{pen}{ppbiasfive}: which term
+dominates depends on the sampled population.
 
 \begin{figure}[t]\centering
-\includegraphics[width=0.75\linewidth]{fig10_panel_eq2_terms}
-\caption{The two terms of Eq.~(\ref{eq:bias}) for shortest-6, in closed form.}
+\includegraphics[width=0.78\linewidth]{fig10_panel_eq2_terms}
+\caption{The terms of Eq.~(\ref{eq:bias}) for shortest-6 in closed form, per prompt (bars) and
+shared across prompts (ticks).}
 \label{fig:eq2}
 \end{figure}
 
-\paragraph{The failure modes appear on real gradients.} Weighted LOO is biased even with exact
-$q$ (\PN{main}{C3wloobias}). Exact $1/q$ weights are very noisy: per-group variance
-\PN{main}{C3bvar}, \PN{main}{varratio}$\times$ that of shortest-6 with $b=0.5$. This variance grew
-\htvargrowth-fold from the 32-response panel (\PN{small}{C3bvar}) to the 64-response panel
-(\PN{pen}{C3bvar}), as infinite-variance weights predict: a larger sample reaches smaller $q$.
-Capping at 10 costs \PN{main}{C4starbias} of bias with exact $q$; KM-estimated $q$ gives
-\PN{main}{C4kmbias} (window 160: \PN{main}{C4kmlongbias}), so the cap, not the estimate of $q$,
-dominates C4's error. HT-LOO is \PN{main}{C3htloobias} with per-group variance
-\PN{main}{C3htloovar}, only loosely resolved at 20,000 resamples.
+\paragraph{The failure modes appear on real gradients.} Weighted leave-one-out is biased even
+with exact $q$ (\PN{main}{C3wloopp}~$\pm$~\PN{main}{C3wlooppse}). Capping the exact weights at 10
+leaves \PN{main}{C4starpp} of bias, and estimating $q$ by censored Kaplan--Meier as a real system
+must raises it to \PN{main}{C4kmpp}, no better than not correcting at all. HT-LOO has per-prompt
+bias \PN{main}{C3htloopp}~$\pm$~\PN{main}{C3htlooppse}, dominated by its extreme variance.
 
-\paragraph{Bias does not average out; noise does.} Setting the RMSEs equal, group-conditional
-$\eps=0.5$ beats shortest-6 ($b=0.5$) once more than about \PN{main}{Xgcfiveb} groups are averaged
-(\PN{main}{Xgcfivekm} against the kept-mean variant); $\eps=0.2$ needs about \PN{main}{Xgctwob}
-(\PN{main}{Xgctwokm}), and exact-$q$ HT about \PN{main}{Xhtb} (\PN{main}{Xhtkm})
-(Figure~\ref{fig:rmse}).
+\paragraph{Noise dominates each step.} One group's within-prompt noise is \PN{main}{C1bnoise}
+times a typical prompt's gradient norm for shortest-6, \PN{main}{C5gc5noise} for $\eps$-wait with
+$\eps=0.5$ and \PN{main}{C3bnoise} for exact-$q$ HT, far above any per-prompt bias. Shortest-6
+with the kept-mean baseline is the least noisy rule per step (\PN{main}{C1kmnoise}, against
+\PN{main}{C0gmnoise} for the full group with a group-mean baseline); we did not check why, but
+dropping the longest responses removes the terms that sum over the most tokens. Over $N$
+steps with one fresh prompt each, noise and per-prompt bias grow like $\sqrt N$ and the shared
+bias like $N$, so the relative error of the summed update is
+$\big(W+b_{\mathrm{pp}}^2+(N-1)b_{\mathrm{sh}}^2\big)^{1/2}$, with $W$ the squared noise above
+and $b_{\mathrm{pp}}$, $b_{\mathrm{sh}}$ the per-prompt and shared bias, in units of $\sqrt N$ times a typical
+prompt's gradient norm (Figure~\ref{fig:rmse}). The unbiased $\eps$-wait ($\eps=0.5$) overtakes
+shortest-6 only after about \PN{main}{NXgcfiveb} steps (range \PN{main}{NXgcfiveblo}--\PN{main}{NXgcfivebhi}
+from one SE of the shared bias); $\eps=0.2$ after \PN{main}{NXgctwob}, and exact-$q$ HT after
+\PN{main}{NXhtb}. The crossover does not depend on the size of the shared true gradient, which
+this panel cannot resolve.
 
-\paragraph{Power.} At $N=150$ groups every rule has relative RMSE at least
-\PN{main}{minrmseA}\,$\|g\|$ (full group with $b=0.5$: \PN{main}{C0brmseA}): noise of the order of
-the gradient itself.
+\paragraph{Power.} At 150 steps the summed-update error of every rule is at least
+\PN{main}{minerrA} times the size the true summed gradient would have if prompts share no
+direction. This is consistent with the accuracy results below, where no rule is distinguishable
+from full-group training.
 
 \begin{figure}[t]\centering
 \includegraphics[width=0.85\linewidth]{fig8_panel_rmse_vs_groups}
-\caption{Relative RMSE as a function of the number of averaged groups, from each rule's
-measured bias and variance. Biased rules level off at their bias.}
+\caption{Error of the update summed over $N$ steps (one fresh prompt each), from each rule's
+noise, per-prompt bias and shared bias. The dashed line marks error equal to the size of the
+true summed gradient when prompts share no direction.}
 \label{fig:rmse}
 \end{figure}
 
@@ -372,45 +392,62 @@ model's 55--59\%. With pilot lengths and a binding 512-token cap the saving fall
 \section{The repetition penalty}\label{sec:sampler}
 Qwen2.5-Instruct ships a \texttt{generation\_config.json} with repetition penalty 1.1, and
 \texttt{generate()} fills every unset sampling field from it. TRL passes 1.0 explicitly, so
-training samples without a penalty, while our pilot and first panels inherited 1.1 (verified by
-building the effective generation config; \texttt{tests/test\_panel\_sampling.py}).
+training samples without a penalty, whereas our 40-group pilot and first two panels inherited
+1.1 (verified by building the effective generation config; \path{tests/test_panel_sampling.py}).
 \ifcomparison
-On the \SCprompts{} shared prompts, the paired differences (penalty 1.0 minus 1.1) are: mean
-length \SC{meanlength}{d}{v} $[\SC{meanlength}{d}{lo},\SC{meanlength}{d}{hi}]$ tokens, reward rate
-\SC{reward}{d}{v} $[\SC{reward}{d}{lo},\SC{reward}{d}{hi}]$, and longest-2-minus-shortest-6
-reward gap \SC{long2short6}{d}{v} $[\SC{long2short6}{d}{lo},\SC{long2short6}{d}{hi}]$\,pp (from
-\SC{long2short6}{a}{v} to \SC{long2short6}{b}{v}\,pp).
+On the \SCprompts{} shared prompts, the paired per-prompt differences (penalty 1.0 minus 1.1,
+95\% bootstrap CI) are: mean length \SC{meanlength}{d}{v} $[\SC{meanlength}{d}{lo},
+\SC{meanlength}{d}{hi}]$ tokens (\SC{meanlength}{a}{v} $\to$ \SC{meanlength}{b}{v}), reward rate
+\SC{reward}{d}{v} $[\SC{reward}{d}{lo}, \SC{reward}{d}{hi}]$ (\SC{reward}{a}{v} $\to$
+\SC{reward}{b}{v}), and the reward of the two longest minus the six shortest in groups of 8
+\SC{long2short6}{d}{v} $[\SC{long2short6}{d}{lo}, \SC{long2short6}{d}{hi}]$\,pp
+(\SC{long2short6}{a}{v} $\to$ \SC{long2short6}{b}{v}). At penalty 1.0 the frozen model's length,
+reward and length--reward gap match the training rollouts (about 110 tokens, 0.59--0.62, and
+$-0.1$\,pp). The pilot's $-14.6$\,pp gap, which motivated this study, is an artefact of the
+penalty. The penalty also gave the panel's gradients a strong shared direction
+(\PN{pen}{sg} vs \PN{main}{sg}) and made the baseline term dominate Eq.~(\ref{eq:bias}).
 \src{analysis/panel/panel_sampler_comparison_p128.md}
 \else
-A training-matched panel on the same prompts is pending; it will show how much of the pilot's
-length--reward gap (and of the panel's bias) is due to the penalty.
+A training-matched panel on the same prompts is pending.
 \fi
+Greedy evaluation of the pretrained model also uses the 1.1 penalty; whether the fine-tuned
+checkpoints' saved configs do was not checked. All conditions are evaluated the same way.
 
 \section{Discussion}
-\paragraph{One batch is not bias.} On matched rollouts with $b=0.5$, shortest-6 had cosine 0.84
-with the full-group gradient, but its \emph{expected} update has cosine \PN{main}{C1bcos} with
-the true gradient. The two matched estimates share the same responses, so their noise is shared
-and inflates the matched cosine. Measuring bias needs many samples per prompt.
+\paragraph{One batch is not bias.} On matched rollouts, shortest-6's gradient had cosine 0.56
+(kept mean) and 0.84 ($b=0.5$) with the full-group gradient of the same responses, a
+finite-sample discrepancy that mixes bias with shared noise. The panel separates the two: the
+expected per-prompt distortion is \PN{main}{C1bpp} of the gradient norm, while one group's noise
+is \PN{main}{C1bnoise} times larger than that norm.
 
-\paragraph{Power.} At 150 training groups even full-group GRPO improves accuracy by only
-$\sim$1.8\,pp, and every rule's gradient RMSE is of the order of the gradient. ``No detectable
+\paragraph{The motivating mechanism was the wrong one.} We expected shortest-$K$ to bias
+training because long responses are less often correct. In the population training actually
+samples, they are not, yet shortest-6 still distorts each step through the score direction:
+Eq.~(\ref{eq:bias}) is about $\mathrm{Cov}(q, r\,s)$, not $\mathrm{Cov}(q, r)$. Any audit of
+selection bias should measure gradients, not only rewards, and should sample exactly as
+training does.
+
+\paragraph{Power.} At 150 training steps even full-group GRPO improves accuracy by only
+$\sim$1.8\,pp, and every rule's summed-update error exceeds the signal. ``No detectable
 difference in accuracy'' is a statement about power, not about the absence of bias.
 
-\paragraph{Practical correction.} HT with estimated $q$ under-corrects, and its caps add bias
-on long responses. Group-conditional $\eps$-wait is unbiased without modelling $q$; its cost is
-waiting for all responses in a fraction $\eps$ of steps, and its noise averages out.
+\paragraph{Practical correction.} HT with estimated $q$ under-corrects and its cap adds bias on
+long responses; with Kaplan--Meier $q$ it was no better than not correcting. Group-conditional
+$\eps$-wait is unbiased without modelling $q$; its cost is waiting for all responses in a
+fraction $\eps$ of steps and more noise per step, which pays off only over long runs.
 
 \section{Limitations}
 \begin{itemize}
 \item One model and one training seed; 150 training groups; LM-head gradients only.
-\item The panel uses a frozen model and treats each prompt's $S$ sampled responses as the
-  population, so the smallest keep probabilities (and the largest $1/q$ weights) are those of an
-  $S$-point distribution, and the exact-$q$ HT variance depends on $S$.
-\item The 64 $\times$ 32 panel was generated on Apple MPS: 224 of its 2,048 responses came from
-  chunks re-drawn after NaN sampling errors, and one prompt was re-scored in fp32.
-\item The pilot and the 1.1-penalty panels do not sample like training
-  (Section~\ref{sec:sampler}). Greedy evaluation of the pretrained model also used the 1.1
-  penalty; the fine-tuned checkpoints' saved configs were not checked.
+\item The panel uses a frozen model and treats each prompt's 64 sampled responses as the
+  population, so the smallest keep probabilities (and largest $1/q$ weights) are those of a
+  64-point distribution, and the exact-$q$ HT variance depends on that sample size.
+\item The shared part of the true gradient is not resolved with 128 prompts
+  (\PN{main}{sg}~$\pm$~\PN{main}{sgse}); statements about errors relative to the summed gradient
+  assume it is small.
+\item The pilot and the two earlier panels did not sample like training
+  (Section~\ref{sec:sampler}); the 64 $\times$ 32 panel was also generated on Apple MPS with
+  re-drawn chunks after NaN sampling errors.
 \item No measured time savings: all responses were generated in every condition.
 \end{itemize}
 

@@ -98,7 +98,8 @@ is zero-mean, RMS $\propto\sqrt{(1-\eps)/\eps}$.
 \item Exact reweighting needs a constant baseline and the true marginal $q$; group baselines,
   caps and estimated $q$ reintroduce bias.
 \item $\eps$-wait is a simple unbiased fix that needs no $q$.
-\item Measure bias with many samples per prompt, not one batch.
+\item Measure bias on gradients, with many samples per prompt, sampled exactly as in
+  training: the length--reward gap that motivated us was a sampler artefact.
 \end{enumerate}
 \src{Limits: one model and seed; LM-head gradients; frozen-model panel; no measured time.}
 }
@@ -116,53 +117,56 @@ learning signal.
 
 \block{4. Gradient panel: bias measured directly}{
 \PN{main}{prompts} GSM8K train prompts $\times$ \PN{main}{samples} responses from the frozen
-Qwen2.5-1.5B-Instruct
-(\ifmainmatched repetition penalty 1.0, as in training\else repetition penalty
-\PN{main}{reppen}; training uses 1.0, re-run pending\fi). Groups of 8 are resampled from each
-prompt's responses, so the true expected gradient $g$ and the exact $q$ are known.
+Qwen2.5-1.5B-Instruct, \ifmainmatched sampled exactly as in training\else repetition penalty
+\PN{main}{reppen} (training: 1.0)\fi. Groups of 8 are resampled from each prompt's responses, so
+each prompt's true gradient $g_x$ and exact $q$ are known. All numbers are relative to a typical
+prompt's own gradient norm; \emph{per-prompt} = each step's distortion, \emph{shared} = the part
+common to all prompts, which adds up over steps.
 \begin{itemize}
-\item \textbf{Shortest-6 with $b=0.5$:} relative bias \textbf{\PN{main}{C1bbias}}
-  [\PN{main}{C1blo}, \PN{main}{C1bhi}], cosine \PN{main}{C1bcos} with $g$.
-  Kept-mean baseline: \PN{main}{C1kmbias} (cosine \PN{main}{C1kmcos}).
-\item \textbf{Eq.\,2 in closed form:} baseline term \PN{main}{bt}$\,\|g\|$ (cosine
-  \PN{main}{cosbt} with $g$) vs reward--length term \PN{main}{rl}$\,\|g\|$.
-\item \textbf{Random-6 only rescales} ($0.25$--$0.38$, theory $1/4$, $3/8$; cosine 1.000).
-\item \textbf{$\eps$-wait is unbiased} (bias at its own Monte Carlo noise, $\le$
-  \PN{main}{C5gc2bias}); it beats shortest-6 after $\approx$\PN{main}{Xgcfiveb} groups
-  ($\eps=0.5$).
-\item \textbf{Exact $1/q$ is unbiased but very noisy:} variance \PN{main}{varratio}$\times$
-  shortest-6's; it wins only after $\approx$\PN{main}{Xhtb} groups.
-\item \textbf{Cap 10 costs \PN{main}{C4starbias}} of bias with exact $q$; KM-estimated $q$:
-  \PN{main}{C4kmbias}.
+\item \textbf{Shortest-6 distorts every step:} per-prompt bias \textbf{\PN{main}{C1bpp}}
+  ($b=0.5$; kept mean \PN{main}{C1kmpp}), and \PN{main}{C1bppsm} remains after the best
+  rescaling: a change of \emph{direction}. Shared bias \PN{main}{C1bsb}\,$\pm$\,\PN{main}{C1bsbse}.
+\item \textbf{Random-6 only rescales:} \PN{main}{C2kmpp} and \PN{main}{C2bpp}, exactly the
+  predicted $3/8$ and $1/4$; nothing left after rescaling.
+\item \textbf{Where it comes from (Eq.\,2):} reward--length term \PN{main}{pprlfive}, baseline term
+  \PN{main}{ppbtfive}; they partly cancel, so $b=0.5$ \emph{lowers} the bias
+  (\PN{main}{ppbiaszero}\,$\to$\,\PN{main}{ppbiasfive}). Long responses are \emph{not} less often
+  correct here: the bias runs through the score, $\mathrm{Cov}(q, r s)$.
+\item \textbf{Corrections:} exact-$q$ HT and all $\eps$-wait variants: \textbf{0} within error.
+  Weighted LOO: \PN{main}{C3wloopp}. Cap 10: \PN{main}{C4starpp}; with KM-estimated $q$:
+  \textbf{\PN{main}{C4kmpp}}, no better than not correcting.
+\item \textbf{Noise dominates each step:} one group's noise is \PN{main}{C1bnoise}$\times$ the
+  gradient norm (shortest-6) and \PN{main}{C5gc5noise}$\times$ ($\eps$-wait 0.5). $\eps$-wait
+  overtakes shortest-6 only after $\approx$\PN{main}{NXgcfiveb} steps.
 \end{itemize}
-\fig[0.74]{fig8_panel_rmse_vs_groups}
-\fig[0.66]{fig10_panel_eq2_terms}
+\fig[0.6]{fig8_panel_rmse_vs_groups}
+\fig[0.56]{fig10_panel_eq2_terms}
 \src{\texttt{analysis/panel/PANEL\_RESULTS\_*.md}; LM-head score, sketched to 8,192 dims.}
 }
 
 %% ---------------------------------------------------------------- column 3
 \column{0.31}
-\block{5. What gets dropped in practice}{
-In the 40-prompt pilot the two longest responses were \textbf{14.6 pp} less often correct
-[$-24.2$, $-4.6$]. In 300 training groups the gap vanishes: $-0.1$ pp [$-3.9$, $+3.8$]; the
-least accurate responses are the very \emph{shortest}.
+\block{5. What gets dropped? A sampler artefact}{
+In the 40-prompt pilot the two longest responses were \textbf{14.6 pp} less often correct; in
+300 training groups the gap vanishes ($-0.1$ pp [$-3.9$, $+3.8$]). The pilot inherited the
+checkpoint's \textbf{repetition penalty 1.1}; training (TRL) samples with 1.0.
 \ifcomparison
-On the same \SCprompts{} panel prompts, the longest-2-vs-shortest-6 gap is
-\SC{long2short6}{a}{v} pp with repetition penalty 1.1 and \SC{long2short6}{b}{v} pp with 1.0
-(paired difference \SC{long2short6}{d}{v} [\SC{long2short6}{d}{lo}, \SC{long2short6}{d}{hi}]).
-\else
-The pilot was sampled with repetition penalty 1.1, training with 1.0; a paired panel re-run
-tests whether the penalty explains the gap.
+On the same \SCprompts{} prompts, penalty 1.0 vs 1.1: length \SC{meanlength}{a}{v}\,$\to$\,%
+\SC{meanlength}{b}{v} tokens, reward \SC{reward}{a}{v}\,$\to$\,\SC{reward}{b}{v}, longest-2 minus
+shortest-6 \SC{long2short6}{a}{v}\,$\to$\,\SC{long2short6}{b}{v} pp (paired difference
+\SC{long2short6}{d}{v} [\SC{long2short6}{d}{lo}, \SC{long2short6}{d}{hi}]). The motivating gap
+was the penalty.
 \fi
 \fig[0.72]{fig1_reward_by_length_rank}
-\src{\texttt{analysis/real/ROLLOUT\_DIAGNOSTICS.md}}
+\src{\texttt{analysis/real/ROLLOUT\_DIAGNOSTICS.md}; \texttt{analysis/panel/panel\_sampler\_comparison\_p128.md}}
 }
 
 \block{6. Does it matter for accuracy?}{
 After 150 training groups (1 prompt per step, one seed), held-out GSM8K accuracy
 (1,191 questions) cannot separate any rule from full-group: all paired 95\% CIs contain 0.
 Only full-group vs pretrained is distinguishable ($+1.8$ pp). At 150 groups every rule's
-gradient RMSE is $\ge$\PN{main}{minrmseA}$\,\|g\|$: power, not absence of bias.
+summed-update error over 150 steps is $\ge$\PN{main}{minerrA}$\times$ the signal: power, not
+absence of bias.
 \fig[0.74]{fig5_confirmatory_accuracy}
 }
 
