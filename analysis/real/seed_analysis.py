@@ -102,6 +102,17 @@ def step_answers(name: str) -> list[str]:
     return [first[i] for i in sorted(first)]
 
 
+def same_completions(a: str, b: str) -> list[int]:
+    """[identical, total] training completions of two runs, row by row (same prompt order)."""
+    ra = (M / a / "rollouts.jsonl").read_text().splitlines()
+    rb = (M / b / "rollouts.jsonl").read_text().splitlines()
+    same = sum(
+        json.loads(x)["completion"] == json.loads(y)["completion"]
+        for x, y in zip(ra, rb, strict=True)
+    )
+    return [int(same), len(ra)]
+
+
 def max_grad_norm(name: str) -> float | None:
     p = M / name / "trainer_metrics.jsonl"
     if not p.exists():
@@ -142,7 +153,7 @@ def boot_ci(vals: np.ndarray, idx: np.ndarray) -> list[float]:
 def main() -> None:
     rng = np.random.default_rng(42)
     idx = rng.integers(0, N_Q, size=(N_BOOT, N_Q))
-    out: dict = {"checks": {}, "per_seed": {}, "pooled": {}}
+    out: dict = {"checks": {}, "per_seed": {}, "pooled": {}, "pooled_all_runs": {}}
 
     # calibration
     if exists(pretrained(True)):
@@ -239,7 +250,15 @@ def main() -> None:
                 "rcc_accuracy": float(ar.mean()),
                 "questions_disagreeing": int((ac != ar).sum()),
             }
-            if c != "full":
+            rep[c]["identical_training_completions"] = same_completions(
+                run_name(c, 42, False), run_name(c, 42, True)
+            )
+            if c == "full":
+                pre = correct(pretrained(True))
+                d = ar - np.array([pre[i] for i in q])
+                rep[c]["rcc_vs_pretrained_pp"] = 100 * float(d.mean())
+                rep[c]["rcc_vs_pretrained_ci95_pp"] = [100 * v for v in boot_ci(d, idx)]
+            else:
                 dc = ac - np.array([fc[i] for i in q])
                 dr = ar - np.array([fr[i] for i in q])
                 rep[c] |= {
@@ -247,6 +266,26 @@ def main() -> None:
                     "rcc_diff_pp": 100 * float(dr.mean()),
                     "rcc_diff_ci95_pp": [100 * v for v in boot_ci(dr, idx)],
                 }
+                acc_all = dict(acc.get(c, {}))
+                acc_all["42-rcc"] = dr
+                D = np.stack(list(acc_all.values()))
+                means = 100 * D.mean(1)
+                out["pooled_all_runs"][c] = {
+                    "runs": list(map(str, acc_all)),
+                    "mean_diff_pp": float(means.mean()),
+                    "question_boot_ci95_pp": [100 * v for v in boot_ci(D, idx)],
+                    "run_sd_pp": float(means.std(ddof=1)),
+                    "per_run_pp": [float(v) for v in means],
+                }
+    if "c4" in out["pooled"]:  # C4 has no Cronus run: all its runs are already in "pooled"
+        r = out["pooled"]["c4"]
+        out["pooled_all_runs"]["c4"] = {
+            "runs": list(map(str, r["seeds"])),
+            "mean_diff_pp": r["mean_diff_pp"],
+            "question_boot_ci95_pp": r["question_boot_ci95_pp"],
+            "run_sd_pp": r["seed_sd_pp"],
+            "per_run_pp": r["per_seed_pp"],
+        }
     out["replicas_seed42"] = rep
 
     (M / "seed_analysis.json").write_text(json.dumps(out, indent=2) + "\n")
@@ -368,11 +407,31 @@ def write_md(o: dict) -> None:
             tail = (
                 f"{pp(r['cronus_diff_pp'])} | {pp(r['rcc_diff_pp'])} {ci(r, 'rcc_diff_ci95_pp')}"
                 if "rcc_diff_pp" in r
-                else "– | –"
+                else f"– | (vs pretrained, RCC: {pp(r['rcc_vs_pretrained_pp'])} "
+                f"{ci(r, 'rcc_vs_pretrained_ci95_pp')})"
             )
             L.append(
                 f"| {LABEL[cnd]} | {100 * r['cronus_accuracy']:.2f}% "
                 f"| {100 * r['rcc_accuracy']:.2f}% | {r['questions_disagreeing']} | {tail} |"
+            )
+        n = next(iter(o["replicas_seed42"].values()))["identical_training_completions"]
+        L += [
+            "",
+            f"Same seed and prompts, different GPU: only {n[0]} of {n[1]} training completions "
+            "are identical (the runs diverge in the first step), so each rerun is a fresh draw "
+            "of the rollouts.",
+            "",
+            "## Pooled over all runs (seeds 42-44 plus the seed-42 A100 reruns; pp vs full group)",
+            "",
+            "| condition | runs | mean | question-bootstrap 95% CI | run SD | per run |",
+            "|---|---|---|---|---|---|",
+        ]
+        for cnd, r in o["pooled_all_runs"].items():
+            L.append(
+                f"| {LABEL[cnd]} | {', '.join(r['runs'])} | {pp(r['mean_diff_pp'])} | "
+                f"{ci(r, 'question_boot_ci95_pp')} | {r['run_sd_pp']:.2f} | "
+                + ", ".join(pp(v) for v in r["per_run_pp"])
+                + " |"
             )
         L.append("")
     (ROOT / "analysis/real/SEED_ANALYSIS.md").write_text("\n".join(L))

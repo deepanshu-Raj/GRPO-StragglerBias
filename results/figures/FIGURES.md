@@ -54,7 +54,7 @@ SIMULATED, not measured. Decode iterations saved per step by keeping the 6 short
 
 ![fig11_seed_accuracy.png](fig11_seed_accuracy.png)
 
-Accuracy difference to full-group training of the same seed on 1,191 held-out GSM8K questions, three training seeds (42 on Cronus H100 except C4, 43 and 44 on RCC A100). Blue: mean over seeds with a question bootstrap that resamples the same questions in every seed (ignores seed-to-seed variation); grey: single seeds. Differences are taken within a cluster only, because greedy decoding differs across GPUs. Source: `analysis/real/SEED_ANALYSIS.md`.
+Accuracy difference to full-group training of the same seed on 1,191 held-out GSM8K questions, three training seeds (42 on Cronus H100 except C4, 43 and 44 on RCC A100). Blue: mean over seeds with a question bootstrap that resamples the same questions in every seed (ignores seed-to-seed variation); grey dots: single seeds; open diamonds: the seed-42 run repeated unchanged on an A100, which draws different rollouts. Differences are taken within a GPU type only, because greedy decoding differs across GPUs. Source: `analysis/real/SEED_ANALYSIS.md`.
 
 ## fig8_panel_rmse_vs_groups.png
 
