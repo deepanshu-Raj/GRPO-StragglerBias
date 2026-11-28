@@ -1,0 +1,2 @@
+{"step": 1, "step_wall_s": 5.3045, "cuda_allocated_gb": 8.693, "cuda_peak_allocated_gb": 11.569, "cuda_peak_reserved_gb": 12.227}
+{"step": 2, "step_wall_s": 2.164, "cuda_allocated_gb": 8.693, "cuda_peak_allocated_gb": 12.907, "cuda_peak_reserved_gb": 13.6}

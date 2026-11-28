@@ -1,0 +1,11 @@
+{
+  "train_runtime": 7.4997,
+  "train_samples_per_second": 2.133,
+  "train_steps_per_second": 0.267,
+  "total_flos": 0.0,
+  "train_loss": 0.000885009765625,
+  "epoch": 0.0017873100983020554,
+  "cuda_peak_allocated_gb": 12.907,
+  "cuda_peak_reserved_gb": 13.6,
+  "global_step": 2
+}
