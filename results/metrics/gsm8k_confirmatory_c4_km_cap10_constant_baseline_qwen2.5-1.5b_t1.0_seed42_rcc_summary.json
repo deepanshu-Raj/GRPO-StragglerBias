@@ -1,0 +1,15 @@
+{
+  "source": "checkpoints/c4_km_cap10_constant_baseline_qwen2.5-1.5b_t1.0_seed42_rcc/final",
+  "model_revision_if_base": null,
+  "dataset": "GSM8K test",
+  "seed": 42,
+  "examples": 1191,
+  "permutation_skip": 128,
+  "decoding": "greedy",
+  "max_new_tokens": 2048,
+  "correct": 730,
+  "accuracy": 0.6129303106633082,
+  "mean_completion_tokens": 131.84886649874056,
+  "runtime_s": 1323.76,
+  "peak_cuda_allocated_gb": 3.043
+}

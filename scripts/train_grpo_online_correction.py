@@ -12,8 +12,11 @@ differ.
   name the recorder calls, so the recorder logs C4's mask, pi, weights and applied advantages
   in its usual rollouts.jsonl. C4's raw q_hat (before the cap) goes to c4_raw_q.jsonl.
 * ``--seed``: the training seed (sampling) and the recorder's RNG (random-6 masks, ε-wait
-  coins), both hard-coded to 42 in the original. ``data_seed`` stays 42, so every run sees
-  the same prompt at each step as the existing runs.
+  coins), both hard-coded to 42 in the original. ``data_seed`` is kept at 42 as in the
+  original, but TRL 1.17.1's RepeatSampler shuffles prompts with ``args.seed``
+  (grpo_trainer.py:1378), so the prompt order changes with ``--seed``. Runs with the same
+  seed see the same prompt at each step (all five methods are paired within a seed);
+  seed 42 reproduces the original runs' order.
 
 Also:
 * ``max_grad_norm`` (default 1e9 = no clipping; the original used the default 1.0, which

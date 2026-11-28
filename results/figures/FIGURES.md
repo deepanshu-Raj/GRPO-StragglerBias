@@ -50,6 +50,12 @@ Reliability of estimated keep probabilities on real training lengths. Censored K
 
 SIMULATED, not measured. Decode iterations saved per step by keeping the 6 shortest of 8, from real logged lengths. Without a binding cap the saving grows with prompts per step; a binding cap removes it. Band: 95% bootstrap CI (training lengths). Source: `analysis/real/SIMULATED_WAIT.md`.
 
+## fig11_seed_accuracy.png
+
+![fig11_seed_accuracy.png](fig11_seed_accuracy.png)
+
+Accuracy difference to full-group training of the same seed on 1,191 held-out GSM8K questions, three training seeds (42 on Cronus H100 except C4, 43 and 44 on RCC A100). Blue: mean over seeds with a question bootstrap that resamples the same questions in every seed (ignores seed-to-seed variation); grey: single seeds. Differences are taken within a cluster only, because greedy decoding differs across GPUs. Source: `analysis/real/SEED_ANALYSIS.md`.
+
 ## fig8_panel_rmse_vs_groups.png
 
 ![fig8_panel_rmse_vs_groups.png](fig8_panel_rmse_vs_groups.png)
