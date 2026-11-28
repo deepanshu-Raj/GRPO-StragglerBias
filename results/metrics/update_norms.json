@@ -1,0 +1,176 @@
+{
+  "c4_replay_on_shortest6_run": {
+    "rough_c4_grad_norm_max": 0.7148116725370675,
+    "rough_c4_steps_over_clip": 0,
+    "steps": 150,
+    "kept_responses": 900,
+    "mean_weight": 1.2851904685706783,
+    "frac_capped": 0.0044444444444444444,
+    "max_raw_weight": 10.623418289469809,
+    "median_adv_norm_ratio_to_c1": 1.1204299062217662,
+    "max_adv_norm_ratio_to_c1": 7.106477210465602
+  },
+  "panel": "data/panel/qwen1.5b_p128_s64_rp1",
+  "panel_prompts": 128,
+  "groups_per_prompt": 1000,
+  "training_steps": 150,
+  "clip_threshold": 1.0,
+  "training": {
+    "full_group": {
+      "rule": "C0 full, b=0.5",
+      "rms": 0.1337368026354391,
+      "median": 0.130859375,
+      "max": 0.2333984375,
+      "frac_clipped": 0.0,
+      "rms_ratio_to_full": 1.0,
+      "rms_ratio_ci95": [
+        1.0,
+        1.0
+      ]
+    },
+    "shortest6": {
+      "rule": "C1 shortest-6, b=0.5",
+      "rms": 0.10855470316693354,
+      "median": 0.103515625,
+      "max": 0.1904296875,
+      "frac_clipped": 0.0,
+      "rms_ratio_to_full": 0.8117040412791167,
+      "rms_ratio_ci95": [
+        0.7938154943569943,
+        0.8290244793349916
+      ]
+    },
+    "random6": {
+      "rule": "C2 random-6, b=0.5",
+      "rms": 0.11493078726712803,
+      "median": 0.10986328125,
+      "max": 0.1982421875,
+      "frac_clipped": 0.0,
+      "rms_ratio_to_full": 0.8593804024194037,
+      "rms_ratio_ci95": [
+        0.8372600361887664,
+        0.8817654546378854
+      ]
+    },
+    "occasional_full_group_eps0.5": {
+      "rule": "C5 \u03b5=0.5, group-conditional, b=0.5",
+      "rms": 0.14736826428785088,
+      "median": 0.1240234375,
+      "max": 0.361328125,
+      "frac_clipped": 0.0,
+      "rms_ratio_to_full": 1.1019275276796512,
+      "rms_ratio_ci95": [
+        1.0410199480896796,
+        1.165651968131129
+      ]
+    }
+  },
+  "panel_rules": {
+    "C0 full, b=0.5": {
+      "rms_ratio_to_full": 1.0,
+      "rms_ratio_ci95": [
+        1.0,
+        1.0
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.9264926274571521,
+        "0.9": 1.3311724571250783,
+        "0.99": 1.7984034506803874,
+        "0.999": 2.3139855602640105
+      },
+      "max_rel_full_rms": 4.079888845561395,
+      "pred_frac_clipped": 0.0
+    },
+    "C1 shortest-6, b=0.5": {
+      "rms_ratio_to_full": 0.8150690637149651,
+      "rms_ratio_ci95": [
+        0.8100056012538103,
+        0.8200868307656594
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.7588005648929008,
+        "0.9": 1.0801167640282774,
+        "0.99": 1.4446917119011877,
+        "0.999": 1.844634448741611
+      },
+      "max_rel_full_rms": 2.4842236082122344,
+      "pred_frac_clipped": 0.0
+    },
+    "C2 random-6, b=0.5": {
+      "rms_ratio_to_full": 0.8567620289616265,
+      "rms_ratio_ci95": [
+        0.8556351855149208,
+        0.8579464661713989
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.7918892769470114,
+        "0.9": 1.1387598003157353,
+        "0.99": 1.5545328700432068,
+        "0.999": 2.0146464236425694
+      },
+      "max_rel_full_rms": 3.994743013816293,
+      "pred_frac_clipped": 0.0
+    },
+    "C5 \u03b5=0.5, group-conditional, b=0.5": {
+      "rms_ratio_to_full": 1.1580297308175067,
+      "rms_ratio_ci95": [
+        1.1531222448651428,
+        1.1632409819585485
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.969188047920356,
+        "0.9": 1.6758752178296705,
+        "0.99": 2.4753428288319723,
+        "0.999": 3.2767292249369415
+      },
+      "max_rel_full_rms": 6.449244931140745,
+      "pred_frac_clipped": 0.0
+    },
+    "C3* exact q, b=0.5": {
+      "rms_ratio_to_full": 5.519454649347902,
+      "rms_ratio_ci95": [
+        4.048872817708607,
+        6.921726150556241
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.9229316991430412,
+        "0.9": 1.819797613332389,
+        "0.99": 7.078069173653083,
+        "0.999": 35.02148196507188
+      },
+      "max_rel_full_rms": 788.5498331988373,
+      "pred_frac_clipped": 0.009265625
+    },
+    "C4* exact q, cap 10, b=0.5": {
+      "rms_ratio_to_full": 1.4208040865717662,
+      "rms_ratio_ci95": [
+        1.4054934442295488,
+        1.4378471439273965
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.9229316991430412,
+        "0.9": 1.819209454658488,
+        "0.99": 4.968428734725787,
+        "0.999": 8.561926629454469
+      },
+      "max_rel_full_rms": 18.74747328031182,
+      "pred_frac_clipped": 0.0016484375
+    },
+    "C4 KM (window 20 groups), cap 10, b=0.5": {
+      "rms_ratio_to_full": 1.6378524174864215,
+      "rms_ratio_ci95": [
+        1.4246562897746886,
+        1.8483867207576843
+      ],
+      "norm_quantiles_rel_full_rms": {
+        "0.5": 0.9167688921743989,
+        "0.9": 1.9156414636886645,
+        "0.99": 6.4161763814938055,
+        "0.999": 10.744500101841485
+      },
+      "max_rel_full_rms": 21.135290005167008,
+      "pred_frac_clipped": 0.006015625
+    }
+  },
+  "assumption": "rule/full ratio of per-group update norm is the same for the full-parameter gradient as for the LM-head score; tested on the four trained rules"
+}
