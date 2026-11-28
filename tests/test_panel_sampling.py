@@ -44,3 +44,36 @@ def test_effective_generation_config_has_no_checkpoint_penalty():
     assert eff_without.repetition_penalty == shipped.repetition_penalty == 1.1  # the old bug
     assert eff.repetition_penalty == 1.0
     assert (eff.temperature, eff.top_p, eff.top_k) == (1.0, 0.95, 0)
+
+
+def test_finetuned_checkpoint_and_greedy_eval_inherit_penalty(tmp_path):
+    """A GRPO-trained checkpoint keeps the base generation_config (TRL only sets pad_token_id,
+    grpo_trainer.py:409), and scripts/evaluate_gsm8k.py's greedy generate() call does not set
+    repetition_penalty, so pretrained and fine-tuned evaluations both decode with 1.1."""
+    torch = pytest.importorskip("torch")
+    from huggingface_hub import snapshot_download
+    from transformers import AutoModelForCausalLM, GenerationConfig, Qwen2Config
+
+    try:
+        path = snapshot_download(MODEL, revision=REVISIONS[MODEL], local_files_only=True)
+    except Exception:  # noqa: BLE001
+        pytest.skip("model config not cached locally")
+    cfg = Qwen2Config(  # tiny stand-in; only the generation config matters here
+        hidden_size=8,
+        intermediate_size=16,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        num_key_value_heads=1,
+        vocab_size=64,
+        tie_word_embeddings=True,
+    )
+    torch.manual_seed(0)
+    model = AutoModelForCausalLM.from_config(cfg)
+    model.generation_config = GenerationConfig.from_pretrained(path)
+    model.generation_config.pad_token_id = 0  # the only change GRPOTrainer makes
+    model.save_pretrained(tmp_path)  # what Trainer checkpoints do
+    reloaded = AutoModelForCausalLM.from_pretrained(tmp_path)
+    eval_kwargs = dict(do_sample=False, max_new_tokens=4, pad_token_id=0)  # evaluate_gsm8k.py
+    eff, _ = reloaded._prepare_generation_config(None, **eval_kwargs)
+    assert reloaded.generation_config.repetition_penalty == 1.1
+    assert eff.repetition_penalty == 1.1 and eff.do_sample is False
