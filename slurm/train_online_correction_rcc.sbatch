@@ -4,6 +4,8 @@
 #   tasks 1-15  {full, shortest, random, occasional-full, c4} x seeds {42, 43, 44}:
 #               150-step training (scripts/train_grpo_online_correction.py), then greedy eval
 #               on the same 1,191 held-out GSM8K questions as the confirmatory runs.
+#   Order = priority (the only A100 node is shared): 1 = C4 seed 42; 2-6 = seed 43;
+#   7-11 = seed 44; 12-15 = RCC replicas of the four seed-42 Cronus runs (optional).
 # Prerequisites (login node, once): bash slurm/rcc_setup.sh, and data/gsm8k_main saved with
 #   python -c "from datasets import load_dataset as l; l('openai/gsm8k','main').save_to_disk('data/gsm8k_main')"
 # Submit from the repo root:  sbatch slurm/train_online_correction_rcc.sbatch
@@ -31,8 +33,10 @@ export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export PYTHONPATH=src
 
-METHODS=(full shortest random occasional-full c4)
-SEEDS=(42 43 44)
+TASKS=("" "c4 42"
+  "full 43" "shortest 43" "random 43" "occasional-full 43" "c4 43"
+  "full 44" "shortest 44" "random 44" "occasional-full 44" "c4 44"
+  "full 42" "shortest 42" "random 42" "occasional-full 42")
 T=$SLURM_ARRAY_TASK_ID
 echo "Job ${SLURM_ARRAY_JOB_ID}_${T} on $(hostname) at $(date -u); commit $(git rev-parse --short HEAD)"
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
@@ -44,8 +48,7 @@ if [ "$T" -eq 0 ]; then
   exit 0
 fi
 
-M=${METHODS[$(( (T - 1) / 3 ))]}
-S=${SEEDS[$(( (T - 1) % 3 ))]}
+read -r M S <<< "${TASKS[$T]}"
 RUN=$(python -c "import sys; sys.path.insert(0,'scripts'); from train_grpo_online_correction import run_name; print(run_name('$M', $S, 0.5))")
 echo "task $T: method=$M seed=$S run=$RUN"
 
