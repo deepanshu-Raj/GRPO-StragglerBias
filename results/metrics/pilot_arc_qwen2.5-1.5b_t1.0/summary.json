@@ -1,0 +1,51 @@
+{
+  "dataset": "allenai/ai2_arc",
+  "dataset_config": "ARC-Challenge",
+  "dataset_revision": "210d026faf9955653af8916fad021475a3f00453",
+  "split": "train",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "seed": 42,
+  "prompts": 40,
+  "group_size": 8,
+  "keep": 6,
+  "completions": 320,
+  "max_new_tokens": 2048,
+  "temperature": 1.0,
+  "top_p": 0.95,
+  "top_k": 0,
+  "min_p": null,
+  "repetition_penalty": 1.0,
+  "mean_length": 214.371875,
+  "std_length": 94.35005873863766,
+  "mean_within_group_length_std": 78.69150759374743,
+  "length_percentiles": {
+    "50": 228.5,
+    "90": 312.0,
+    "95": 342.1,
+    "99": 429.82000000000005
+  },
+  "reward_rate": 0.05625,
+  "parseable_answer_rate": 0.078125,
+  "truncation_rate": 0.0,
+  "selection_diagnostics": {
+    "full_reward_rate": 0.05625,
+    "shortest_k_reward_rate": 0.04583333333333333,
+    "longest_g_minus_k_reward_rate": 0.0875,
+    "shortest_k_reward_shift_pp": -1.0416666666666672,
+    "shortest_vs_longest_reward_gap_pp": -4.166666666666667,
+    "reward_gap_95_ci_pp": [
+      -12.083333333333336,
+      2.4999999999999996
+    ],
+    "full_informative_group_rate": 0.35,
+    "shortest_k_informative_group_rate": 0.25,
+    "shortest_k_mean_length": 185.90416666666667,
+    "longest_g_minus_k_mean_length": 299.775
+  },
+  "generation_time_s": 152.959,
+  "generated_tokens_per_s": 448.48,
+  "peak_cuda_allocated_gb": 3.095,
+  "peak_cuda_reserved_gb": 3.377,
+  "gpu": "NVIDIA L40S"
+}
