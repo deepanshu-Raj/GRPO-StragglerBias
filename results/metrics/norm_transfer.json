@@ -1,0 +1,170 @@
+{
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "n_boot": 4000,
+  "datasets": {
+    "GSM8K": {
+      "same_prompt_each_step_within_seed": true,
+      "conditions": {
+        "C0": {
+          "training_rms_ratio": 1.0,
+          "training_ci95": [
+            1.0,
+            1.0
+          ],
+          "per_seed_ratio": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "panel_predicted_ratio": 1.0,
+          "training_rms": 0.1313636081215606,
+          "max_grad_norm": 0.234375
+        },
+        "C1": {
+          "training_rms_ratio": 0.824825211039083,
+          "training_ci95": [
+            0.8137923147559486,
+            0.8359563734353271
+          ],
+          "per_seed_ratio": [
+            0.8350542838351567,
+            0.8176870367785483,
+            0.8212848347346059
+          ],
+          "panel_predicted_ratio": 0.8322767618829445,
+          "training_rms": 0.10835201579172161,
+          "max_grad_norm": 0.197265625
+        },
+        "C2": {
+          "training_rms_ratio": 0.8570406363447254,
+          "training_ci95": [
+            0.8435098770764612,
+            0.870528871240214
+          ],
+          "per_seed_ratio": [
+            0.8608539629842649,
+            0.864969360036463,
+            0.8454903737365955
+          ],
+          "panel_predicted_ratio": 0.8776625842865392,
+          "training_rms": 0.11258395029704142,
+          "max_grad_norm": 0.224609375
+        },
+        "C4": {
+          "training_rms_ratio": 1.4151254656630836,
+          "training_ci95": [
+            1.2775208342878868,
+            1.5631218448148763
+          ],
+          "per_seed_ratio": [
+            1.4005445979110338,
+            1.540970649604473,
+            1.29899743518478
+          ],
+          "panel_predicted_ratio": 1.643804968421307,
+          "training_rms": 0.18589598711420624,
+          "max_grad_norm": 0.97265625
+        },
+        "C5": {
+          "training_rms_ratio": 1.1116785453645361,
+          "training_ci95": [
+            1.0738489687264066,
+            1.1487177124639747
+          ],
+          "per_seed_ratio": [
+            1.1021905204921414,
+            1.1146547721958617,
+            1.1182968873280932
+          ],
+          "panel_predicted_ratio": 1.1559669125475989,
+          "training_rms": 0.14603410479041345,
+          "max_grad_norm": 0.37109375
+        }
+      }
+    },
+    "ARC": {
+      "same_prompt_each_step_within_seed": true,
+      "conditions": {
+        "C0": {
+          "training_rms_ratio": 1.0,
+          "training_ci95": [
+            1.0,
+            1.0
+          ],
+          "per_seed_ratio": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "panel_predicted_ratio": 1.0,
+          "training_rms": 0.13538699876581375,
+          "max_grad_norm": 0.32421875
+        },
+        "C1": {
+          "training_rms_ratio": 0.763552118039794,
+          "training_ci95": [
+            0.745500845122926,
+            0.782051753343969
+          ],
+          "per_seed_ratio": [
+            0.748083030533507,
+            0.765715281280562,
+            0.7767042644626785
+          ],
+          "panel_predicted_ratio": 0.7608953732410626,
+          "training_rms": 0.10337502966268806,
+          "max_grad_norm": 0.1826171875
+        },
+        "C2": {
+          "training_rms_ratio": 0.854605626189281,
+          "training_ci95": [
+            0.8366531438711419,
+            0.8725470504935311
+          ],
+          "per_seed_ratio": [
+            0.8621583702392148,
+            0.8560046757443467,
+            0.8455823842384363
+          ],
+          "panel_predicted_ratio": 0.8769669905894357,
+          "training_rms": 0.11570249085814567,
+          "max_grad_norm": 0.201171875
+        },
+        "C4": {
+          "training_rms_ratio": 1.4630141069250835,
+          "training_ci95": [
+            1.3102026297813858,
+            1.6213444676400184
+          ],
+          "per_seed_ratio": [
+            1.4760451147896607,
+            1.3409360864567867,
+            1.5603231646571423
+          ],
+          "panel_predicted_ratio": 1.4683526844061896,
+          "training_rms": 0.19807308908863439,
+          "max_grad_norm": 0.98046875
+        },
+        "C5": {
+          "training_rms_ratio": 1.1375125598956215,
+          "training_ci95": [
+            1.0914351877593023,
+            1.1824545613121458
+          ],
+          "per_seed_ratio": [
+            1.1068254966274436,
+            1.1257914406242824,
+            1.1784941147539587
+          ],
+          "panel_predicted_ratio": 1.2082905477882673,
+          "training_rms": 0.15400441154268613,
+          "max_grad_norm": 0.328125
+        }
+      }
+    }
+  }
+}

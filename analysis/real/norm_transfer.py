@@ -1,0 +1,140 @@
+"""Does the gradient panel's per-step noise predict the logged training gradient norms?
+
+[Aniket] Both datasets, all three training seeds, all five constant-baseline conditions.
+
+For every run, TRL logs the full-parameter gradient norm of each of the 150 steps. A rule's
+run and the full-group run of the same seed and GPU type see the same prompt at every step
+(checked here from rollouts.jsonl), so the ratio of root-mean-square norms is paired by step.
+It is pooled over seeds by concatenating the paired steps; the 95% interval resamples steps
+within each seed (4,000 bootstrap draws).
+
+Panel prediction: the RMS of one group's update relative to full group (b = 0.5),
+sqrt((1 + W_rule) / (1 + W_C0)), where W is the panel's within-prompt variance in units of the
+mean squared per-prompt gradient (analyze_panel.decompose) and 1 approximates the squared mean
+update. On GSM8K this differs from the exact replay in analysis/real/update_norms.py by at most
+0.02 for the trained rules (and by 0.31 for exact-q HT, which was not trained).
+
+GSM8K uses the A100 (RCC) runs, the only GPU type with all five conditions at all three seeds.
+
+    .venv/bin/python analysis/real/norm_transfer.py
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+M = ROOT / "results" / "metrics"
+SEEDS = (42, 43, 44)
+REF = "C0 full, b=0.5"
+CONDS = {  # condition -> (run-name stem, panel rule)
+    "C0": ("full_group", REF),
+    "C1": ("shortest6", "C1 shortest-6, b=0.5"),
+    "C2": ("random6", "C2 random-6, b=0.5"),
+    "C4": ("c4_km_cap10", "C4 KM (window 20 groups), cap 10, b=0.5"),
+    "C5": ("occasional_full_group_eps0.5", "C5 ε=0.5, group-conditional, b=0.5"),
+}
+DATASETS = {
+    "GSM8K": {
+        "panel": M / "gradient_panel_qwen1.5b_p128_s64_rp1" / "summary.json",
+        "run": "{stem}_constant_baseline_qwen2.5-1.5b_t1.0_seed{seed}_rcc",
+    },
+    "ARC": {
+        "panel": M / "gradient_panel_arc_qwen1.5b_p128_s64_rp1" / "summary.json",
+        "run": "arc_{stem}_constant_baseline_qwen2.5-1.5b_t1.0_seed{seed}",
+    },
+}
+N_BOOT = 4000
+
+
+def grad_norms(run: Path) -> np.ndarray:
+    rows = [json.loads(x) for x in (run / "trainer_metrics.jsonl").read_text().splitlines()]
+    steps = {r["step"]: r["grad_norm"] for r in rows if "grad_norm" in r}
+    if sorted(steps) != list(range(1, 151)):
+        raise ValueError(f"{run.name}: expected grad_norm at steps 1..150")
+    return np.array([steps[s] for s in range(1, 151)], dtype=float)
+
+
+def prompts(run: Path) -> list[int]:
+    seq: dict[int, int] = {}
+    for line in (run / "rollouts.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        seq.setdefault(int(r["global_step_before_update"]), int(r["dataset_idx"]))
+    return [seq[k] for k in sorted(seq)]
+
+
+def predicted(panel: dict) -> dict[str, float]:
+    R = panel["rules"]
+    w0 = R[REF]["decomposed"]["within_var"]
+    return {
+        c: math.sqrt((1 + R[rule]["decomposed"]["within_var"]) / (1 + w0))
+        for c, (_, rule) in CONDS.items()
+    }
+
+
+def main() -> None:
+    rng = np.random.default_rng(0)
+    out: dict = {"seeds": list(SEEDS), "n_boot": N_BOOT, "datasets": {}}
+    for ds, cfg in DATASETS.items():
+        pred = predicted(json.loads(cfg["panel"].read_text()))
+        norms, paired = {}, True
+        for seed in SEEDS:
+            runs = {
+                c: M / cfg["run"].format(stem=stem, seed=seed) for c, (stem, _) in CONDS.items()
+            }
+            ref_prompts = prompts(runs["C0"])
+            paired &= all(prompts(p) == ref_prompts for p in runs.values())
+            for c, p in runs.items():
+                norms[(c, seed)] = grad_norms(p)
+        res = {}
+        for c in CONDS:
+            num = np.stack([norms[(c, s)] for s in SEEDS])  # [seed, step]
+            den = np.stack([norms[("C0", s)] for s in SEEDS])
+            ratio = math.sqrt((num**2).mean() / (den**2).mean())
+            idx = rng.integers(0, 150, size=(N_BOOT, len(SEEDS), 150))
+            take = np.arange(len(SEEDS))[None, :, None]
+            boot = np.sqrt((num[take, idx] ** 2).mean((1, 2)) / (den[take, idx] ** 2).mean((1, 2)))
+            res[c] = {
+                "training_rms_ratio": ratio,
+                "training_ci95": list(np.percentile(boot, [2.5, 97.5])),
+                "per_seed_ratio": [
+                    math.sqrt((norms[(c, s)] ** 2).mean() / (norms[("C0", s)] ** 2).mean())
+                    for s in SEEDS
+                ],
+                "panel_predicted_ratio": pred[c],
+                "training_rms": math.sqrt((num**2).mean()),
+                "max_grad_norm": float(num.max()),
+            }
+        out["datasets"][ds] = {"same_prompt_each_step_within_seed": paired, "conditions": res}
+    (M / "norm_transfer.json").write_text(json.dumps(out, indent=2) + "\n")
+    md = [
+        "# Panel noise vs logged training gradient norms",
+        "",
+        "Generated by `analysis/real/norm_transfer.py`. RMS full-parameter gradient norm over",
+        "150 steps × 3 seeds, relative to full group of the same seed (paired by step; 95% CI",
+        "resamples steps within seed). Panel: sqrt((1 + W_rule) / (1 + W_C0)) from the",
+        "within-prompt variance W of the training-matched panel of the same dataset.",
+        "",
+        "| dataset | condition | training ratio [95% CI] | per seed | panel | max norm |",
+        "|---|---|---|---|---:|---:|",
+    ]
+    for ds, d in out["datasets"].items():
+        for c, r in d["conditions"].items():
+            lo, hi = r["training_ci95"]
+            per = ", ".join(f"{x:.2f}" for x in r["per_seed_ratio"])
+            md.append(
+                f"| {ds} | {c} | {r['training_rms_ratio']:.2f} [{lo:.2f}, {hi:.2f}] | {per} | "
+                f"{r['panel_predicted_ratio']:.2f} | {r['max_grad_norm']:.2f} |"
+            )
+    same = (f"{k} {v['same_prompt_each_step_within_seed']}" for k, v in out["datasets"].items())
+    md += ["", "Prompts identical at every step within each seed: " + ", ".join(same) + ".", ""]
+    (ROOT / "analysis" / "real" / "NORM_TRANSFER.md").write_text("\n".join(md))
+    print("\n".join(md))
+
+
+if __name__ == "__main__":
+    main()

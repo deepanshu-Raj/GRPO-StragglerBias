@@ -11,6 +11,8 @@ Data: real group lengths from committed logs (training rollouts of the two full-
 300 groups; the 40-prompt pilot, generated with a 2048 cap). Batches are formed by sampling
 B groups with replacement (5000 batches per B; 95% bootstrap CI over groups). Also reports
 caps applied post hoc (min(L, cap)) and the i.i.d.-exponential model of the proposal.
+ARC-Challenge: the three full-group training runs (seeds 42-44, 450 groups), with a separate
+random stream so that the GSM8K numbers do not change.
 
     .venv/bin/python analysis/real/simulated_wait.py
 """
@@ -23,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
 from rollout_diagnostics import FULL_RUNS, RUNS, load_pilot, load_rollouts  # noqa: E402
 
@@ -45,6 +48,19 @@ def with_ci(L, B, rng, cap=None):
     return point, float(lo), float(hi)
 
 
+def arc_lengths() -> np.ndarray:
+    """[groups, G] completion lengths of the ARC full-group training runs."""
+    groups: dict[tuple[int, int], list[int]] = {}
+    for seed in (42, 43, 44):
+        run = f"arc_full_group_constant_baseline_qwen2.5-1.5b_t1.0_seed{seed}"
+        for line in (ROOT / "results" / "metrics" / run / "rollouts.jsonl").open():
+            r = json.loads(line)
+            groups.setdefault((seed, int(r["global_step_before_update"])), []).append(r["length"])
+    if any(len(v) != G for v in groups.values()):
+        raise ValueError("ARC: expected 8 responses per group")
+    return np.array(list(groups.values()), dtype=float)
+
+
 def exponential_model(B: int, rng: np.random.Generator) -> float:
     L = rng.exponential(size=(200_000, G))
     return savings(L, B, rng)
@@ -60,6 +76,8 @@ def main() -> None:
         out["pilot"][B] = with_ci(pilot, B, rng)
         out["exponential"][B] = exponential_model(B, rng)
         out["pilot_capped"][B] = {cap: savings(pilot, B, rng, cap) for cap in (512, 1024, 2048)}
+    arc, rng_arc = arc_lengths(), np.random.default_rng(43)
+    out["arc_training_rollouts"] = {B: with_ci(arc, B, rng_arc) for B in BS}
     md = [
         "# SIMULATED batch-level wait savings of shortest-6 of 8 (not a measurement)",
         "",
@@ -69,15 +87,16 @@ def main() -> None:
         "`analysis/real/simulated_wait.py`.",
         "",
         "| prompts per step B | training rollouts (300 groups) | pilot (40 groups) | "
-        "i.i.d. exponential model |",
-        "|---:|---|---|---:|",
+        "i.i.d. exponential model | ARC-Challenge training (450 groups) |",
+        "|---:|---|---|---:|---|",
     ]
     for B in BS:
-        t, p = out["training_rollouts"][B], out["pilot"][B]
+        t, p, a = out["training_rollouts"][B], out["pilot"][B], out["arc_training_rollouts"][B]
         md.append(
             f"| {B} | {100 * t[0]:.0f}% [{100 * t[1]:.0f}, {100 * t[2]:.0f}] | "
             f"{100 * p[0]:.0f}% [{100 * p[1]:.0f}, {100 * p[2]:.0f}] | "
-            f"{100 * out['exponential'][B]:.0f}% |"
+            f"{100 * out['exponential'][B]:.0f}% | "
+            f"{100 * a[0]:.0f}% [{100 * a[1]:.0f}, {100 * a[2]:.0f}] |"
         )
     md += [
         "",
@@ -99,7 +118,10 @@ def main() -> None:
         "expectation (smaller savings at batch level) holds only when the cap binds. Pilot "
         "estimates rest on 40 groups and are noisy. Single-group savings on real training "
         "lengths (23%) are well below the exponential model's 55%. These are simulated "
-        "decode-iteration counts, to be reported separately from any measured wall-clock time.",
+        "decode-iteration counts, to be reported separately from any measured wall-clock time. "
+        "ARC-Challenge responses are short (about 50 tokens) but more dispersed relative to "
+        "their length, so the relative saving in decode iterations is larger at one prompt per "
+        "step; at these lengths prefill, which the proxy ignores, is a larger share of a step.",
         "",
     ]
     here = Path(__file__).with_name("SIMULATED_WAIT")

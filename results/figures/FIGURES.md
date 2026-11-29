@@ -67,3 +67,27 @@ Gradient panel (frozen model, many samples per prompt). Error of the update summ
 ![fig10_panel_eq2_terms.png](fig10_panel_eq2_terms.png)
 
 Gradient panel, closed form (no resampling). Eq. 2 for shortest-6 with exact keep probabilities: the reward–length term Cov(q, r·s)/E[q] and the baseline term −b·E[q·s]/E[q], and the resulting kept-set bias at b = 0 and b = 0.5 (G-normalised, as in training). Bars: per-prompt norm relative to a typical prompt's own gradient; ticks: the part shared across prompts. The two terms partly cancel, so the bias is not their sum. Frozen model, LM-head score only. Source: `analysis/panel/PANEL_RESULTS_*.md`.
+
+## fig12_cross_dataset_panel.png
+
+![fig12_cross_dataset_panel.png](fig12_cross_dataset_panel.png)
+
+Training-matched gradient panels (128 prompts × 64 responses, repetition penalty 1) on GSM8K and ARC-Challenge. Left: per-prompt bias relative to the RMS per-prompt gradient, 95% jackknife CI over prompts; open circles: bias left after the best single rescaling (shown where it differs). Right: within-prompt noise (SD) of one group's estimate, log scale. Sources: `analysis/panel/PANEL_RESULTS_qwen1.5b_p128_s64_rp1.md`, `analysis/panel/PANEL_RESULTS_arc_qwen1.5b_p128_s64_rp1.md`.
+
+## fig13_cross_dataset_accuracy.png
+
+![fig13_cross_dataset_accuracy.png](fig13_cross_dataset_accuracy.png)
+
+Held-out accuracy difference to full-group training of the same seed (top row: full group vs pretrained). Thick bar: 95% question-bootstrap CI for the mean over seeds (treats the trained models as fixed); thin bar: 95% t-interval over the three seeds; grey dots: single seeds; diamonds: GSM8K seed-42 runs repeated unchanged on another GPU (not in the mean). GSM8K full vs pretrained has no question CI because seed 42 and seeds 43-44 were evaluated on different GPUs. Sources: `analysis/real/SEED_ANALYSIS.md`, `analysis/real/ARC_SEED_ANALYSIS.md`.
+
+## fig14_norm_transfer.png
+
+![fig14_norm_transfer.png](fig14_norm_transfer.png)
+
+RMS full-parameter gradient norm of each rule relative to full group in training (paired by step, 3 seeds, 95% CI over steps) vs the frozen-model LM-head panel's prediction. Source: `analysis/real/NORM_TRANSFER.md`.
+
+## fig15_eq2_cross_dataset.png
+
+![fig15_eq2_cross_dataset.png](fig15_eq2_cross_dataset.png)
+
+Terms of Eq. 2 for shortest-6 in closed form with exact q on the training-matched GSM8K and ARC panels: per prompt (bars, 95% jackknife CI) and shared across prompts (ticks). On both datasets the reward–length term exceeds the baseline term, so b = 0.5 lowers the bias.

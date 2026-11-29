@@ -32,3 +32,5 @@ paper/*.out
 paper/*.nav
 paper/*.snm
 paper/*.toc
+paper/*.bbl
+paper/*.blg
