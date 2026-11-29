@@ -1,0 +1,22 @@
+{
+  "source": "checkpoints/arc_c4_km_cap10_constant_baseline_qwen2.5-1.5b_t1.0_seed43/final",
+  "model_revision_if_base": null,
+  "git_commit": "9aafe13c27feca3439cb7dde8b5439340bf67ba0",
+  "dataset": "ARC-Challenge test",
+  "dataset_revision": "210d026faf9955653af8916fad021475a3f00453",
+  "arc_interface_sha256": "95a22d4abe8231a528f3087ba5d165079300799764f0f4ecc06ba0259eb19871",
+  "seed": 42,
+  "examples": 1172,
+  "batch_size": 4,
+  "decoding": "greedy",
+  "repetition_penalty": 1.1,
+  "max_new_tokens": 2048,
+  "correct": 817,
+  "accuracy": 0.697098976109215,
+  "parseable_answer_rate": 0.9581911262798635,
+  "truncation_rate": 0.0,
+  "mean_completion_tokens": 62.51877133105802,
+  "runtime_s": 461.36,
+  "gpu": "NVIDIA L40S",
+  "peak_cuda_allocated_gb": 3.027
+}
