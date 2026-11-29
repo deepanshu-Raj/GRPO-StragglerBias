@@ -404,7 +404,7 @@ def main() -> None:
     md = [
         f"# Gradient panel results: `{name}`",
         "",
-        f"{meta['model']} (rev `{meta['revision'][:8]}`), frozen. {len(prompts)} GSM8K train "
+        f"{meta['model']} (rev `{meta['revision'][:8]}`), frozen. {len(prompts)} {meta.get('dataset', 'GSM8K')} train "
         f"prompts × {S_per[0]} responses (T={meta['temperature']}, top-p={meta['top_p']}, "
         f"repetition penalty {rep_pen:g}"
         f"{'' if 'repetition_penalty' in meta else ' (model default, not recorded)'}"
