@@ -34,3 +34,10 @@ paper/*.snm
 paper/*.toc
 paper/*.bbl
 paper/*.blg
+paper/preprint/*.aux
+paper/preprint/*.log
+paper/preprint/*.fls
+paper/preprint/*.fdb_latexmk
+paper/preprint/*.out
+paper/preprint/*.bbl
+paper/preprint/*.blg
