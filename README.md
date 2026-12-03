@@ -1,6 +1,6 @@
 # Straggler-Dropping Bias in LLM Reinforcement Learning
 
-**Deepanshu Raj · Aniket Agrawal · Shiva Tipireddy**  
+**Deepanshu Raj · Aniket Agrawal · Shiva Tipireddy**
 The University of Chicago
 
 ## Overview
