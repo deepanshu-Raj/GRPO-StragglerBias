@@ -5,7 +5,7 @@
 #   cd GRPO-StragglerBias && git checkout aniket/gradient-panel && bash slurm/rcc_setup.sh
 #
 # Creates a Python 3.12 environment on scratch (the repo needs >= 3.12; Midway3's standard
-# python module is 3.11), installs the same pins as EXP.md, and pre-downloads the pinned model
+# python module is 3.11), installs the pinned dependencies, and pre-downloads the pinned model
 # and GSM8K into the repo's HF cache (env/cluster.sh) so the GPU job can run offline.
 set -eo pipefail
 
