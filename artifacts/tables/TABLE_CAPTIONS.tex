@@ -1,0 +1,19 @@
+% Generated manuscript captions.
+
+% estimator_taxonomy.tex
+\caption{\textbf{Selection and correction rules.} All guarantees assume a group-independent baseline and fixed denominator $G$. $S_K$ is the set of shortest responses, $D$ its complement, and $c\sim\mathrm{Bernoulli}(\varepsilon)$. The notation $cD$ means $D$ when $c=1$ and the empty set otherwise. $q_i=q(L_i)$ is the true tie-aware inclusion probability. Oracle HT requires positivity wherever the contribution is nonzero. $\Delta L=L_{(G)}-L_{(K)}$. Waiting horizons are idealized decode-iteration proxies, not measured runtime. Random-$K$ does not implement early termination.}
+
+% experimental_setup.tex
+\caption{\textbf{Experimental configuration.} Both datasets use the same model, training hyperparameters and gradient-panel construction. The panels use frozen-model LM-head gradients, while training updates all parameters. Evaluation uses the same decoding configuration across all methods within each dataset.}
+
+% gradient_panel_results.tex
+\caption{\textbf{Bias and noise across datasets.} All quantities are normalized by the RMS per-prompt reference gradient norm. Bias denotes per-prompt bias with jackknife standard error; Rescaled denotes residual bias after optimal scalar rescaling; Shared denotes the estimated common bias across prompts; Noise is the within-prompt standard deviation of one group's estimator. Values rounded to zero need not be exactly zero. The highlighted rows identify $\varepsilon$-wait, not statistically superior performance.}
+
+% downstream_accuracy.tex
+\caption{\textbf{Held-out accuracy differences.} $\Delta A$ is measured in percentage points relative to the full-group run of the same seed and GPU type, except the first row, which compares full-group training against the pretrained model. Question intervals are paired 95\% bootstrap intervals; seed intervals are 95\% Student-$t$ intervals over three seeds. The GSM8K full-group comparison has no pooled question interval because evaluation spans GPU types. No tested drop or correction rule is reliably distinguishable from full-group training at this training horizon.}
+
+% sampling_ablation.tex
+\caption{\textbf{Effect of repetition penalty on sampling.} The two frozen panels use the same 128 prompts with 64 responses per prompt. Differences are computed as RP=1.0 minus RP=1.1; intervals are paired 95\% prompt-bootstrap intervals. Changes in the reward and truncation rates are reported in percentage points. Removing the repetition penalty improves reward and largely eliminates the observed reward gap between short and long responses.}
+
+% per_seed_accuracy.tex
+\caption{\textbf{Per-seed evaluation results.} Absolute accuracy and paired differences are reported separately. GSM8K seed 42 uses H100 for $C_0$--$C_2$ and $C_5$, while $C_4$ uses A100; seeds 43 and 44 use A100. The seed-42 difference for $C_4$ is calculated against the A100 full-group rerun shown in the final block, not the H100 full-group result. ARC training uses H100 throughout. The hardware reruns are not included as independent training seeds.}

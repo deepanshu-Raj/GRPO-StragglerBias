@@ -1,0 +1,25 @@
+% Automatically generated. Do not edit manually.
+\begingroup
+\tablestyle
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccccc}
+\toprule
+ & \multicolumn{4}{c}{\textbf{GSM8K}} & \multicolumn{4}{c}{\textbf{ARC-Challenge}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+\textbf{Method} & Bias & Rescaled & Shared & Noise & Bias & Rescaled & Shared & Noise \\
+\midrule
+\blockheader{9}{\textbf{Qwen2.5-1.5B-Instruct ($b=0.5$, $G=8$, $K=6$)}}
+$C_0$ Full group & 0.00 & 0.00 & 0.000 & 3.35 & 0.00 & 0.00 & 0.000 & 3.49 \\
+$C_1$ Shortest-6 & $0.56\pm0.02$ & 0.56 & 0.041 & 2.73 & $0.70\pm0.02$ & 0.70 & 0.035 & 2.57 \\
+$C_2$ Random-6 & 0.25 & 0.00 & 0.006 & 2.90 & 0.25 & 0.00 & 0.012 & 3.02 \\
+\midrule
+$C_3^*$ Exact $q$ & $0.00\pm0.02$ & 0.00 & 0.000 & 18.16 & $0.02\pm0.07$ & 0.01 & 0.000 & 22.76 \\
+$C_3$ Group ECDF & $0.51\pm0.02$ & 0.51 & 0.037 & 3.24 & $0.65\pm0.02$ & 0.65 & 0.033 & 3.18 \\
+$C_4^*$ Exact $q$, cap 10 & $0.32\pm0.01$ & 0.32 & 0.018 & 4.91 & $0.43\pm0.02$ & 0.43 & 0.027 & 5.56 \\
+$C_4$ KM, cap 10 & $0.63\pm0.07$ & 0.56 & 0.028 & 5.65 & $0.68\pm0.03$ & 0.62 & 0.046 & 5.23 \\
+\midrule
+\highlightrow $C_5$ ($\varepsilon=0.2$) & 0.00 & 0.00 & 0.000 & 5.26 & 0.00 & 0.00 & 0.001 & 6.03 \\
+\highlightrow $C_5$ ($\varepsilon=0.5$) & 0.00 & 0.00 & 0.000 & 3.91 & $0.00\pm0.01$ & 0.00 & 0.000 & 4.27 \\
+\bottomrule
+\end{tabular}
+\endgroup

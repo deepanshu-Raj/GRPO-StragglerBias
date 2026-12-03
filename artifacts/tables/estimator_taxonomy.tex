@@ -1,0 +1,24 @@
+% Automatically generated. Do not edit manually.
+\begingroup
+\tablestyle
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llllc}
+\toprule
+\textbf{Method} & \textbf{Selection} & \textbf{Weight} & \textbf{Bias guarantee} & \textbf{Waiting} \\
+\midrule
+\blockheader{5}{\textbf{Selection rules}}
+$C_0$ Full group & All $G$ & $1$ & Unbiased & $L_{(G)}$ \\
+$C_1$ Shortest-$K$ & $S_K$ & $1$ & Directional bias & $L_{(K)}$ \\
+$C_2$ Random-$K$ & Uniform $K$ & $1$ & Scale: $K/G$ & $L_{(G)}$ \\
+\midrule
+\blockheader{5}{\textbf{Inverse-probability corrections}}
+$C_3$ HT & $S_K$ & $1/\hat q_i$ & No general guarantee & $L_{(K)}$ \\
+$C_3^*$ Oracle HT & $S_K$ & $1/q_i$ & Unbiased & $L_{(K)}$ \\
+$C_4$ Capped KM & $S_K$ & $\min(1/\hat q_i,10)$ & Generally biased & $L_{(K)}$ \\
+$C_4^*$ Oracle capped & $S_K$ & $\min(1/q_i,10)$ & Generally biased & $L_{(K)}$ \\
+\midrule
+\blockheader{5}{\textbf{Stochastic restoration}}
+\highlightrow \textbf{$C_5$ $\varepsilon$-wait} & $S_K\cup cD$ & $1$ on $S_K$; $c/\varepsilon$ on $D$ & Conditionally unbiased & $L_{(K)}+c\Delta L$ \\
+\bottomrule
+\end{tabular}
+\endgroup

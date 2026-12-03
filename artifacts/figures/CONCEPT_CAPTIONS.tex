@@ -1,0 +1,63 @@
+
+% straggler_selection.pdf
+
+\caption{
+\textbf{Length-dependent response selection in GRPO.}
+(a) Full-group GRPO retains all $G$ sampled responses
+and waits until the maximum response length $L_{(G)}$.
+(b) Shortest-$K$ selection retains the $K$ shortest
+responses, indexed by $S_K$, and terminates generation
+at the $K$-th order statistic $L_{(K)}$ in an idealized
+early-termination system.
+Grey prefixes represent excluded responses, while
+hatched regions denote counterfactual decoding beyond
+the selection threshold.
+Under Dr.\ GRPO, the normalization remains fixed at $G$.
+The schematic illustrates the selection mechanism,
+not measured runtime savings.
+}
+
+
+% keep_probability.pdf
+
+\caption{
+\textbf{Length-dependent inclusion probability.}
+Under a continuous response-length distribution $F$,
+shortest-$K$ selection retains a response of length $L$
+with probability
+$q(L)=\Pr[\mathrm{Bin}(G-1,F(L))\leq K-1]$.
+Random-$K$ retains each response with constant
+probability $K/G$.
+The curves are analytical for $G=8$ and $K=6$;
+discrete length ties require the corresponding
+tie-aware formulation.
+}
+
+
+% correction_mechanisms.pdf
+
+\caption{
+\textbf{Response weighting across selection and correction rules.}
+Columns represent $G=8$ responses ordered by length,
+with $S_K$ denoting the $K=6$ shortest responses and
+$D$ their complement.
+$C_0$ retains all responses,
+$C_1$ retains the shortest $K$, and
+$C_2$ retains a uniformly sampled subset of size $K$,
+illustrated by one possible selection mask.
+$C_3$ applies inverse-probability weights
+$1/\hat{q}_i$, with the oracle variant $C_3^*$
+using exact inclusion probabilities.
+$C_4$ uses censored Kaplan--Meier estimates with
+capped weights
+$w_i=\min(1/\hat{q}_{\mathrm{KM},i},10)$.
+$C_5$ restores the dropped contributions with weight
+$c/\varepsilon$, where
+$c\sim\mathrm{Bernoulli}(\varepsilon)$
+is shared across the group.
+Blue, green, and grey cells denote unit-weight,
+corrected, and excluded contributions, respectively.
+The diagram represents multiplicative contribution
+weights under a common fixed denominator $G$ and
+does not distinguish baseline variants.
+}

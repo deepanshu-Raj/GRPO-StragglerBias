@@ -4,40 +4,38 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+*.egg-info/
+build/
+dist/
 
 # Local configuration
 .env
 .DS_Store
 
-# Large generated artifacts
-data/
-checkpoints/
-.cache/
-wandb/
+# Local experiment data and model weights
+/data/
+/checkpoints/
+/.cache/
+/wandb/
 *.safetensors
 *.pt
 *.pth
 
-# Keep logs/, results/ and figures/ versioned
-/.cache/
-/data/
-# Editable-install metadata (pip install -e .)
-*.egg-info/
-# LaTeX build files (paper/)
-paper/*.aux
-paper/*.log
-paper/*.fls
-paper/*.fdb_latexmk
-paper/*.out
-paper/*.nav
-paper/*.snm
-paper/*.toc
-paper/*.bbl
-paper/*.blg
-paper/preprint/*.aux
-paper/preprint/*.log
-paper/preprint/*.fls
-paper/preprint/*.fdb_latexmk
-paper/preprint/*.out
-paper/preprint/*.bbl
-paper/preprint/*.blg
+# Execution logs
+/logs/
+
+# LaTeX temporary files
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.out
+*.bbl
+*.blg
+*.nav
+*.snm
+*.toc
+*.synctex.gz
+
+# Structured experimental results and
+# publication artifacts remain versioned.

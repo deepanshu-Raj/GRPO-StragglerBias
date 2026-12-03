@@ -1,0 +1,50 @@
+{
+  "references": {
+    "tables": "https://arxiv.org/pdf/2509.21880",
+    "plots_and_diagrams": "https://github.com/lucia-huang7/moe-ep-dispatch"
+  },
+  "typography": {
+    "tables": "Times New Roman",
+    "diagrams": "Times New Roman",
+    "plots": "DejaVu Sans",
+    "mathtext": "dejavusans"
+  },
+  "surfaces": {
+    "canvas": "#FFFFFF",
+    "plot": "#EEEEEE",
+    "grid": "#FFFFFF",
+    "ink": "#202020",
+    "muted": "#777777"
+  },
+  "diagrams": {
+    "sampling": "#D9E8F3",
+    "estimation": "#FAE8D1",
+    "correction": "#DFEBD9",
+    "update": "#E8E0EF",
+    "excluded": "#EFEFEF",
+    "border": "#202020"
+  },
+  "estimators": {
+    "C0": "#397D9D",
+    "C1": "#555555",
+    "C2": "#8172B2",
+    "C3": "#C49346",
+    "C4": "#58864E",
+    "C5": "#003D24"
+  },
+  "tables": {
+    "section_header": "#DEE8FA",
+    "highlight_row": "#EEEEEE",
+    "positive_delta": "#009E60",
+    "negative_delta": "#B33A3A"
+  },
+  "export": {
+    "formats": [
+      "pdf",
+      "svg"
+    ],
+    "preview_dpi": 300,
+    "pdf_fonttype": 42,
+    "svg_fonttype": "path"
+  }
+}

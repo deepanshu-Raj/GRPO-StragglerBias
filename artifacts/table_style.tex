@@ -1,0 +1,33 @@
+% Shared publication table style.
+% Requires booktabs, multirow, xcolor[table].
+
+\definecolor{TableHeader}{HTML}{DEE8FA}
+\definecolor{TableHighlight}{HTML}{EEEEEE}
+\definecolor{DeltaPositive}{HTML}{009E60}
+\definecolor{DeltaNegative}{HTML}{B33A3A}
+
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\secondbest}[1]{\underline{#1}}
+
+\newcommand{\positive}[1]{%
+    \textcolor{DeltaPositive}{\textbf{#1}}%
+}
+
+\newcommand{\negative}[1]{%
+    \textcolor{DeltaNegative}{\textbf{#1}}%
+}
+
+\newcommand{\blockheader}[2]{%
+    \rowcolor{TableHeader}%
+    \multicolumn{#1}{c}{#2}\\%
+}
+
+\newcommand{\highlightrow}{%
+    \rowcolor{TableHighlight}%
+}
+
+\newcommand{\tablestyle}{%
+    \small
+    \setlength{\tabcolsep}{5pt}%
+    \renewcommand{\arraystretch}{1.12}%
+}
