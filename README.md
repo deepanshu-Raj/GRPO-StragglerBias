@@ -1,108 +1,96 @@
-# GRPO-StragglerBias
+# Straggler-Dropping Bias in LLM Reinforcement Learning
 
-**Don't Wait for the Slowest, Don't Trust the Fastest: Correcting Straggler-Dropping Bias in LLM Reinforcement Learning**
+**Deepanshu Raj · Aniket Agrawal · Shiva Tipireddy**  
+The University of Chicago
 
-Research project for CMSC 35428 / DATA 35428 — Large-Scale Machine Learning in Practice, University of Chicago.
+## Overview
 
-## Research Objective
+Discarding slow rollouts can reduce synchronization costs in
+large language model reinforcement learning. However, rollout
+completion order depends on the sampled trajectory, introducing
+selection bias into the policy-gradient estimator.
 
-Study whether dropping slow LLM rollouts during Group Relative Policy Optimization (GRPO) introduces systematic gradient bias, and whether importance-based corrections can reduce that bias while preserving rollout-time savings.
+We characterize this bias in Group Relative Policy Optimization
+(GRPO), investigate importance-weighting corrections, and study
+group-conditional ε-wait as an unbiased alternative with an
+explicit variance–retention trade-off.
 
-The central concern is that rollout completion time is correlated with response length, which may itself correlate with reward and gradient contribution.
+<p align="center">
+  <img src="artifacts/figures/straggler_selection.svg" width="85%">
+</p>
 
-## Hypotheses
+## Main Findings
 
-- **H1 — Selection Bias:** Keeping the fastest K of G rollouts changes the expected policy-gradient update relative to full-group training. The direction depends on the relationship between response length and reward.
-- **H2 — Bias–Variance Tradeoff:** Inverse-probability weighting can reduce selection bias, but rare retained trajectories can receive large weights, increasing update variance.
-- **H3 — Systems Tradeoff:** Batch-level time savings are smaller than single-prompt estimates suggest. We will quantify the accuracy, bias, variance, and estimated runtime tradeoff.
-- **H4 — Policy Staleness (Extension):** Under asynchronous or delayed-policy rollouts, selection correction may interact with policy staleness and amplify update variance.
+- Shortest-K retention introduces substantial gradient bias
+  that cannot be removed by global rescaling.
+- Exact inverse-probability weighting eliminates selection
+  bias but substantially increases gradient variance.
+- Group-conditional ε-wait recovers the full-group gradient
+  in expectation without estimating inclusion probabilities.
+- Short-horizon training remains noise-dominated, with no
+  reliable downstream accuracy differences across selection
+  and correction rules after 150 optimizer steps.
+
+<p align="center">
+  <img src="artifacts/figures/gradient_bias.svg" width="85%">
+  <img src="artifacts/figures/eps_wait_tradeoff.svg" width="85%">
+</p>
 
 ## Experimental Setup
 
-Initial model: Qwen2.5-0.5B-Instruct  
-Dataset: GSM8K  
-Algorithm: GRPO  
-Rollouts per prompt: G = 8  
-Retained rollouts: K = 6  
-Maximum response length: 1,024 tokens
+Experiments use Qwen2.5-1.5B-Instruct on GSM8K and
+ARC-Challenge, with frozen-policy gradient panels and
+full-parameter Dr. GRPO training.
 
-### Experimental Conditions
+| Condition | Estimator |
+|---|---|
+| C0 | Full-group reference |
+| C1 | Shortest-K retention |
+| C2 | Random-K retention |
+| C3 | Inverse-probability weighting |
+| C4 | Capped Kaplan–Meier weighting |
+| C5 | Group-conditional ε-wait |
 
-| ID | Condition | Purpose |
-|---|---|---|
-| C0 | Full-group GRPO | Reference |
-| C1 | Fastest K rollouts | Selection bias |
-| C2 | Random K rollouts | Matched sample-size control |
-| C3 | Oracle-informed reweighting | Correction diagnostic |
-| C4 | Estimated, capped weighting | Practical correction |
-| C5 | Occasional full-group collection | Variance control |
+Gradient panels use 128 prompts and 64 responses per prompt.
+Training experiments use eight responses per group, retain
+six under partial selection, and run for 150 optimizer steps
+across three seeds per dataset.
 
-**Presentation scope:** C0–C2 and one correction, initially one seed, with additional seeds or steps based on pilot results.
+<p align="center">
+  <img src="artifacts/figures/downstream_accuracy.svg" width="85%">
+</p>
 
-The remaining conditions are reserved for subsequent experiments.
+All rollouts are generated before applying selection.
+Reported decoding savings are simulated rather than
+measured wall-clock speedups.
 
-## Research Checkpoints
+## Repository Structure
 
-### P0 — Theory & Experimental Contract
-- [ ] Understand GRPO's objective and gradient estimator.
-- [ ] Validate selection-bias and importance-weighting derivations.
-- [ ] Define consistent gradient normalization and baseline treatment.
-- [ ] Freeze hypotheses, metrics, and experimental controls.
+```text
+artifacts/    Publication figures, tables and generators
+analysis/     Gradient panels and statistical analyses
+configs/      Frozen experimental configuration
+docs/         Derivations and reproduction instructions
+env/          Environment specifications
+results/      Experimental records and numerical summaries
+scripts/      Training and evaluation pipelines
+slurm/        Cluster execution scripts
+src/          Selection and correction implementations
+tests/        Mathematical and implementation tests
+```
 
-### P1 — Baseline & Instrumentation
-- [ ] Set up the Python and GPU environment.
-- [ ] Reproduce baseline GRPO training on GSM8K.
-- [ ] Log completion order, token lengths, rewards, and timings.
-- [ ] Benchmark a short pilot to estimate GPU requirements.
+## Reproducibility
 
-### P2 — Selection & Correction
-- [ ] Implement fastest-K selection.
-- [ ] Implement random-K control.
-- [ ] Implement the first bias-correction method.
-- [ ] Validate selection and estimator behavior using shared rollout samples.
+- [Experimental configuration](configs/experiments.json)
+- [Reproduction instructions](docs/reproducibility.md)
+- [Mathematical derivations](docs/derivation.md)
+- [Gradient-panel methodology](docs/gradient_panel.md)
+- [Figures](artifacts/figures/)
+- [Tables](artifacts/tables/)
 
-### P3 — Controlled Experiments
-- [ ] Run the reduced training comparison.
-- [ ] Measure response-length and reward relationships.
-- [ ] Compare update bias and variance.
-- [ ] Evaluate correctness, length dynamics, and simulated batch latency.
-- [ ] Repeat key conditions if compute permits.
+Publication artifacts can be regenerated from the committed
+numerical summaries without repeating GPU experiments.
 
-### P4 — Analysis & Presentation
-- [ ] Generate comparison figures.
-- [ ] Summarize evidence for each hypothesis.
-- [ ] Document limitations and negative findings.
-- [ ] Prepare December 2 poster/presentation.
-- [ ] Expand experiments for the December 6 final report.
+## License
 
-## Evaluation
-
-Primary measurements:
-1. Gradient-update discrepancy against the full-group reference.
-2. Update variance and importance-weight behavior.
-3. GSM8K accuracy.
-4. Response-length distributions and truncation.
-5. Counterfactual batch-level rollout time.
-
-Actual end-to-end training speedups are not claimed when all rollouts are generated before applying selection.
-
-## Compute & Reproducibility
-
-Target hardware: NVIDIA H100 and L40S GPUs.
-
-Initial provisional budget: 15–30 H100-equivalent GPU-hours, to be recalibrated after the pilot.
-
-Every experiment should record its seed, configuration, Git commit, GPU information, execution command, and relevant metrics.
-
-Slurm logs are retained under `logs/sbatch/` and `logs/srun/`. Small diagnostic outputs and publication figures belong in `results/`.
-
-## Milestones
-
-- **November 15 onward:** P0 and P1
-- **November 17–25:** P2 and P3, depending on pilot runtime
-- **November 26–December 1:** Analysis and presentation preparation
-- **December 2:** Project presentation
-- **December 6:** Final report
-
-The priority is a reproducible, interpretable proof of concept rather than an exhaustive experimental grid.
-
+This repository is released under the [MIT License](LICENSE).

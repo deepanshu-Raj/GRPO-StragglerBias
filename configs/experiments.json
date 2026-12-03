@@ -1,0 +1,72 @@
+{
+  "model": {
+    "name": "Qwen/Qwen2.5-1.5B-Instruct",
+    "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+  },
+  "datasets": {
+    "gsm8k": {
+      "repository": "openai/gsm8k",
+      "configuration": "main",
+      "train_examples": 7473,
+      "evaluation_examples": 1191,
+      "evaluation_skip": 128
+    },
+    "arc_challenge": {
+      "repository": "allenai/ai2_arc",
+      "configuration": "ARC-Challenge",
+      "revision": "210d026faf9955653af8916fad021475a3f00453",
+      "train_examples": 1119,
+      "evaluation_examples": 1172
+    }
+  },
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 0,
+    "repetition_penalty": 1.0,
+    "max_completion_tokens": 2048
+  },
+  "estimators": {
+    "group_size": 8,
+    "retained_size": 6,
+    "constant_baseline": 0.5,
+    "c4": {
+      "window_groups": 20,
+      "weight_cap": 10.0
+    },
+    "c5": {
+      "wait_probability": 0.5
+    }
+  },
+  "gradient_panel": {
+    "prompts": 128,
+    "responses_per_prompt": 64,
+    "sketch_dimension": 8192,
+    "resamples_per_prompt": 20000,
+    "km_resamples_per_prompt": 1000,
+    "wait_probabilities": [0.2, 0.5]
+  },
+  "training": {
+    "conditions": ["C0", "C1", "C2", "C4", "C5"],
+    "algorithm": "dr_grpo",
+    "full_parameter": true,
+    "optimizer": "AdamW",
+    "learning_rate": 0.000001,
+    "lr_scheduler": "constant",
+    "optimizer_steps": 150,
+    "prompts_per_step": 1,
+    "seeds": [42, 43, 44],
+    "data_seed": 42,
+    "precision": "bf16",
+    "kl_coefficient": 0.0,
+    "reward_scaling": "none"
+  },
+  "evaluation": {
+    "decoding": "greedy",
+    "repetition_penalty": 1.1,
+    "batch_size": 4,
+    "seed": 42,
+    "bootstrap_resamples": 10000,
+    "confidence_level": 0.95
+  }
+}
