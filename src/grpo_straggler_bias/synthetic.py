@@ -1,4 +1,4 @@
-"""SYNTHETIC fixtures and exact enumeration for estimator tests.  [Aniket's workstream]
+"""SYNTHETIC fixtures and exact enumeration for estimator tests.
 
 Spec
 ----

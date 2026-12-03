@@ -1,83 +1,82 @@
 # Straggler-Dropping Bias in LLM Reinforcement Learning
 
 **Deepanshu Raj · Aniket Agrawal · Shiva Tipireddy**
+
 The University of Chicago
 
-## Overview
+## Abstract
 
-Discarding slow rollouts can reduce synchronization costs in
-large language model reinforcement learning. However, rollout
-completion order depends on the sampled trajectory, introducing
-selection bias into the policy-gradient estimator.
-
-We characterize this bias in Group Relative Policy Optimization
-(GRPO), investigate importance-weighting corrections, and study
-group-conditional ε-wait as an unbiased alternative with an
-explicit variance–retention trade-off.
+Dropping slow rollouts in LLM reinforcement learning introduces selection bias when completion length and policy-gradient contributions are dependent. We characterize this bias in GRPO and examine its correction through inverse-probability weighting and group-conditional ε-wait. Experiments on GSM8K and ARC-Challenge distinguish systematic gradient bias from sampling noise and finite-horizon training outcomes.
 
 <p align="center">
-  <img src="artifacts/figures/straggler_selection.svg" width="85%">
+  <img src="artifacts/figures/straggler_selection.svg" width="90%">
 </p>
 
-## Main Findings
-
-- Shortest-K retention introduces substantial gradient bias
-  that cannot be removed by global rescaling.
-- Exact inverse-probability weighting eliminates selection
-  bias but substantially increases gradient variance.
-- Group-conditional ε-wait recovers the full-group gradient
-  in expectation without estimating inclusion probabilities.
-- Short-horizon training remains noise-dominated, with no
-  reliable downstream accuracy differences across selection
-  and correction rules after 150 optimizer steps.
+## Methodology
 
 <p align="center">
-  <img src="artifacts/figures/gradient_bias.svg" width="85%">
-  <img src="artifacts/figures/eps_wait_tradeoff.svg" width="85%">
+  <img src="artifacts/figures/correction_mechanisms.svg" width="90%">
+</p>
+
+<p align="center">
+  <img src="artifacts/tables/estimator_taxonomy.png" width="100%">
 </p>
 
 ## Experimental Setup
 
-Experiments use Qwen2.5-1.5B-Instruct on GSM8K and
-ARC-Challenge, with frozen-policy gradient panels and
-full-parameter Dr. GRPO training.
-
-| Condition | Estimator |
-|---|---|
-| C0 | Full-group reference |
-| C1 | Shortest-K retention |
-| C2 | Random-K retention |
-| C3 | Inverse-probability weighting |
-| C4 | Capped Kaplan–Meier weighting |
-| C5 | Group-conditional ε-wait |
-
-Gradient panels use 128 prompts and 64 responses per prompt.
-Training experiments use eight responses per group, retain
-six under partial selection, and run for 150 optimizer steps
-across three seeds per dataset.
-
 <p align="center">
-  <img src="artifacts/figures/downstream_accuracy.svg" width="85%">
+  <img src="artifacts/tables/experimental_setup.png" width="90%">
 </p>
 
-All rollouts are generated before applying selection.
-Reported decoding savings are simulated rather than
-measured wall-clock speedups.
+## Results
 
-## Repository Structure
+### Gradient Bias
 
-```text
-artifacts/    Publication figures, tables and generators
-analysis/     Gradient panels and statistical analyses
-configs/      Frozen experimental configuration
-docs/         Derivations and reproduction instructions
-env/          Environment specifications
-results/      Experimental records and numerical summaries
-scripts/      Training and evaluation pipelines
-slurm/        Cluster execution scripts
-src/          Selection and correction implementations
-tests/        Mathematical and implementation tests
-```
+Shortest-6 retention produces normalized per-prompt gradient biases of 0.56 on GSM8K and 0.70 on ARC-Challenge. Global rescaling does not remove this bias.
+
+<p align="center">
+  <img src="artifacts/figures/gradient_bias.svg" width="90%">
+</p>
+
+<p align="center">
+  <img src="artifacts/tables/gradient_panel_results.png" width="100%">
+</p>
+
+### Bias–Variance Trade-off
+
+Group-conditional ε-wait recovers the full-group gradient in expectation without estimating inclusion probabilities, at the expense of additional variance.
+
+<p align="center">
+  <img src="artifacts/figures/eps_wait_tradeoff.svg" width="90%">
+</p>
+
+### Accumulated Gradient Error
+
+Under a frozen-policy approximation, the projected crossover between shortest-6 and ε-wait occurs at approximately 4,400 steps on GSM8K and 9,000 on ARC-Challenge.
+
+<p align="center">
+  <img src="artifacts/figures/accumulated_error.svg" width="90%">
+</p>
+
+### Downstream Accuracy
+
+Across three training seeds and 150 optimizer steps, downstream accuracy differences between selection and correction rules remain statistically unresolved at the seed level.
+
+<p align="center">
+  <img src="artifacts/figures/downstream_accuracy.svg" width="90%">
+</p>
+
+<p align="center">
+  <img src="artifacts/tables/downstream_accuracy.png" width="100%">
+</p>
+
+### Simulated Decoding Savings
+
+<p align="center">
+  <img src="artifacts/figures/simulated_decode_savings.svg" width="90%">
+</p>
+
+All response groups are generated before selection. Decoding savings are simulated, not measured wall-clock speedups.
 
 ## Reproducibility
 
@@ -85,12 +84,31 @@ tests/        Mathematical and implementation tests
 - [Reproduction instructions](docs/reproducibility.md)
 - [Mathematical derivations](docs/derivation.md)
 - [Gradient-panel methodology](docs/gradient_panel.md)
-- [Figures](artifacts/figures/)
-- [Tables](artifacts/tables/)
 
-Publication artifacts can be regenerated from the committed
-numerical summaries without repeating GPU experiments.
+## Citation
+
+If you use this work, please cite:
+
+```bibtex
+@misc{raj2026straggler,
+  title  = {Straggler-Dropping Bias in LLM Reinforcement Learning},
+  author = {Raj, Deepanshu and Agrawal, Aniket and Tipireddy, Shiva},
+  year   = {2026},
+  url    = {https://github.com/deepanshu-Raj/GRPO-StragglerBias}
+}
+```
 
 ## License
 
-This repository is released under the [MIT License](LICENSE).
+The original code in this repository is released under the
+[MIT License](LICENSE).
+
+Third-party models, datasets, and associated materials remain
+subject to their respective licenses and terms of use:
+
+- [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
+- [GSM8K](https://huggingface.co/datasets/openai/gsm8k)
+- [ARC-Challenge](https://huggingface.co/datasets/allenai/ai2_arc)
+
+Experimental records containing third-party dataset content
+remain subject to the applicable upstream licenses.

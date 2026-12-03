@@ -1,4 +1,4 @@
-"""Keep (inclusion) probabilities for straggler dropping.  [Aniket's workstream]
+"""Keep (inclusion) probabilities for straggler dropping.
 
 Spec
 ----

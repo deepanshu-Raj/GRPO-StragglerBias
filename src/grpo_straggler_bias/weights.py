@@ -1,4 +1,4 @@
-"""Horvitz-Thompson weights, baselines and weighted advantages.  [Aniket's workstream]
+"""Horvitz-Thompson weights, baselines and weighted advantages.
 
 Spec
 ----
@@ -16,9 +16,9 @@ Output ``WeightedAdvantages`` (all [B, G], dropped positions = 0):
 The policy-gradient estimate this defines is (1/G) sum_i weighted_advantage_i * s_i, i.e. the
 loss must be normalised by the CONSTANT G per prompt (B*G rows), not K or sum(w). With TRL
 ``loss_type="dr_grpo"`` that is automatic if dropped rows stay in the batch with zero
-weighted advantage (see docs/interface_weights.md).
+weighted advantage.
 
-Baselines (``baseline=`` is REQUIRED; choice for C3-C5 is an open team decision):
+Baselines (``baseline=`` is REQUIRED):
     "constant"     b = ``constant`` (0 => no baseline).           Unbiased with exact pi.
     "kept_mean"    b = mean of kept rewards (standard GRPO on the kept set).
     "weighted_loo" b_{-i} = sum_{j in S\\i} w_j r_j / sum_{j in S\\i} w_j  (proposal).
@@ -152,7 +152,7 @@ def weighted_advantages(
 ) -> WeightedAdvantages:
     """Full per-response weighting pipeline for one step. See module docstring.
 
-    ``baseline`` has no default on purpose (open team decision for C3-C5).
+    ``baseline`` must be specified explicitly.
     """
     mask = torch.as_tensor(mask, dtype=torch.bool)
     _check_2d("mask", mask)

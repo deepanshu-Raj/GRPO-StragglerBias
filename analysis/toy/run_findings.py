@@ -1,6 +1,6 @@
 """Regenerate the SYNTHETIC findings table -> analysis/toy/FINDINGS_SYNTHETIC.md.
 
-[Aniket's workstream]  Everything here is synthetic (toy policies, known F). Nothing is a
+Everything here is synthetic (toy policies, known F). Nothing is a
 GSM8K or training result. Runtime: about 2-3 minutes on a laptop CPU.
 
     .venv/bin/python analysis/toy/run_findings.py [--groups 2000000] [--out PATH]

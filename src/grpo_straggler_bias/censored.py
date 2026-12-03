@@ -1,7 +1,5 @@
 """Censored length estimation for estimated keep probabilities (C4; C3 candidate).
 
-[Aniket's workstream]
-
 Spec
 ----
 C4, as in the proposal (§2.3): each prompt is seen ~once, so F_x cannot be estimated per
@@ -223,7 +221,7 @@ def c3_keep_prob(
     pooled: PooledLengthEstimator | None = None,
     oracle_cdf: Callable[[Tensor], tuple[Tensor, Tensor]] | None = None,
 ) -> Tensor:
-    """C3 keep probability with an explicit F definition (OPEN TEAM DECISION, no default).
+    """C3 keep probability with an explicit F definition (required argument).
 
     f_source="group_ecdf":        F from the group's own other G-1 lengths (finding 5: fixed
                                   rank weights, removes little bias).

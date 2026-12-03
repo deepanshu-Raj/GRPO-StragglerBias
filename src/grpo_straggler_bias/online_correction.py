@@ -1,6 +1,6 @@
 """Online C4 (estimated, capped weighting) as a drop-in for the fixed-baseline training script.
 
-[Aniket's workstream] ``scripts/train_grpo_fixed_baseline.py`` (Deepanshu) computes applied
+``scripts/train_grpo_fixed_baseline.py`` computes applied
 advantages with ``online_wait.fixed_baseline_advantages``, which returns
 ``(mask, advantages, pi, weights, waits)``. C4 needs state across steps (the pooled
 Kaplan-Meier buffer), so it is a small class with the same return contract:
@@ -8,7 +8,7 @@ Kaplan-Meier buffer), so it is a small class with the same return contract:
     c4 = C4OnlineCorrection(G=8, K=6, baseline=0.5)          # one object per run
     mask, adv, pi, weights, waits = c4(rewards, lengths)      # [B, G] each; waits [B]
 
-Definition (proposal C4, unchanged; see censored.py):
+Definition (C4; see censored.py):
   * mask: the K shortest, ties broken by completion index (stable sort), i.e. exactly the
     responses ``fixed_baseline_advantages(..., "shortest")`` keeps, so C1 and C4 drop the
     same responses on the same rollouts;
@@ -17,7 +17,7 @@ Definition (proposal C4, unchanged; see censored.py):
     longest kept length and their lengths are never read;
   * weights: min(1 / q_hat, cap) at kept positions, 0 at dropped ones;
   * advantages: weights * (r - baseline) with a CONSTANT baseline (required argument; the
-    baseline for C3-C5 is an open team decision, the confirmatory runs all use 0.5).
+    primary experiments use 0.5).
 
 ``pi`` is q_hat at kept positions and 1 at dropped ones (the fixed-baseline recorder logs it
 per response; dropped rows carry weight 0 either way). The estimator state lives in the object

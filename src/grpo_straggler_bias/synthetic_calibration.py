@@ -1,4 +1,4 @@
-"""SYNTHETIC calibration study of estimated keep probabilities.  [Aniket's workstream]
+"""SYNTHETIC calibration study of estimated keep probabilities.
 
 Spec
 ----

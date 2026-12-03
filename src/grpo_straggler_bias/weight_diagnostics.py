@@ -1,4 +1,4 @@
-"""Importance-weight diagnostics (callable from evaluation/logging).  [Aniket's workstream]
+"""Importance-weight diagnostics (callable from evaluation/logging).
 
 Spec
 ----

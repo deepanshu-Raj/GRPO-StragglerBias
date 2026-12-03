@@ -1,4 +1,4 @@
-"""Toy-model validation of the straggler-bias derivation (Aniket's workstream).
+"""Toy-model validation of the straggler-bias derivation.
 
 Policy: softmax over M response "types". Type k has binary reward r_k and a
 lognormal length distribution. Score s = e_k - pi (length sampling does not

@@ -1,6 +1,6 @@
 """Diagnostics of keep probabilities and length-reward structure on REAL GSM8K rollouts.
 
-[Aniket's workstream, applied to Deepanshu's logged rollouts; CPU only, no model needed.]
+CPU-only analysis of recorded rollouts.
 
 Data: ``results/metrics/*/rollouts.jsonl`` (Qwen2.5-1.5B-Instruct, T=1.0, seed 42, 150 training
 groups of G=8 per run, one prompt per optimizer step) and the 40-group pilot
