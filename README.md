@@ -4,7 +4,7 @@ In group-based reinforcement learning, retaining the earliest completed response
 
 Across GSM8K and ARC-Challenge, retaining the shortest six of eight responses produces normalized gradient biases of **0.56 and 0.70**, respectively. Group-conditional ε-wait eliminates this bias in expectation without requiring estimates of response inclusion probabilities. Downstream accuracy differences remain unresolved across three seeds after 150 optimization steps.
 
-## Code map
+## Code Map
 
 The core estimator implementations reside in `src/grpo_straggler_bias/`, with separate pipelines for training, evaluation, and gradient analysis.
 
@@ -35,7 +35,7 @@ results/                   Experimental records and numerical summaries
 tests/                     Mathematical and implementation tests
 ```
 
-## Straggler-dropping bias
+## Straggler-Dropping Bias
 
 Consider a group of G responses sampled independently from the same policy. Shortest-K retains only the K responses with the lowest completion lengths. Consequently, the probability of including a response in the gradient estimate depends on its length.
 
@@ -55,7 +55,7 @@ Exact inverse-probability weighting is an oracle reference. The Kaplan–Meier e
 
 **REF:** [Mathematical derivations](docs/derivation.md)
 
-## Gradient bias and variance
+## Gradient Bias and Variance
 
 We construct frozen-policy gradient panels independently of the training experiments. For each dataset, 64 responses are sampled for each of 128 prompts. Their LM-head score vectors are projected into 8,192-dimensional sketches and centered within each prompt.
 
@@ -73,7 +73,7 @@ Exact inclusion probabilities recover an approximately unbiased estimate, but wi
 
 **REF:** [Gradient-panel methodology](docs/gradient_panel.md)
 
-## Randomized waiting
+## Randomized Waiting
 
 Group-conditional ε-wait retains the shortest K responses with probability 1 − ε and waits for the complete group with probability ε. When the full group is retained, the otherwise omitted responses receive weight 1/ε.
 
@@ -87,7 +87,7 @@ At ε = 0.5, normalized within-prompt noise is **3.91 on GSM8K and 4.27 on ARC-C
 
 The frozen-panel error decomposition projects a crossover between shortest-6 and ε-wait at approximately 4,400 steps on GSM8K and 9,000 steps on ARC-Challenge. These estimates assume a fixed policy and independent groups; they are not observed training crossover points.
 
-## Downstream training
+## Downstream Training
 
 We train Qwen2.5-1.5B-Instruct using full-parameter Dr. GRPO for 150 optimizer steps, with three seeds per dataset. All conditions use G = 8, K = 6 for partial retention, a constant reward baseline of 0.5, and a learning rate of 1e-6. Evaluation uses 1,191 held-out GSM8K questions and the 1,172-question ARC-Challenge test split.
 
@@ -105,7 +105,7 @@ The experiments therefore establish estimator-level bias without establishing a 
 - [GSM8K analysis](analysis/real/SEED_ANALYSIS.md) ·
 - [ARC-Challenge analysis](analysis/real/ARC_SEED_ANALYSIS.md)
 
-## Decoding cost
+## Decoding Cost
 
 Using recorded response lengths, shortest-6 reduces the estimated single-group decoding horizon by 23% on GSM8K and 45% on ARC-Challenge.
 
