@@ -26,7 +26,7 @@ Bias is measured against each prompt's own response distribution, so exact-q HT 
 | C5 ε=0.5, marginal π (exact q), b=0.5 | 0.024 [0.022, 0.031] | 1.000 | 0.024 | 1846.2 | 42.967 | 9.608 | 3.508 | 0.621 |
 | C5 ε=0.5, group-conditional, b=0.5 | 0.025 [0.023, 0.033] | 1.000 | 0.025 | 1928.5 | 43.915 | 9.820 | 3.586 | 0.634 |
 
-RMSE_N = sqrt(bias² + var/N)/‖g‖ for an average of N independent groups (relative to the panel gradient g). N=150 is one of our training runs; N=4800 is the proposal's 32 prompts × 150 steps.
+RMSE_N = sqrt(bias² + var/N)/‖g‖ for an average of N independent groups (relative to the panel gradient g). N=150 matches the training budget; N=4800 corresponds to 32 prompts × 150 steps.
 
 ## Eq. 2 in closed form (shortest-6, constant baseline, exact q; no resampling)
 

@@ -1,6 +1,6 @@
 """Does the gradient panel's per-step noise predict the logged training gradient norms?
 
-[Aniket] Both datasets, all three training seeds, all five constant-baseline conditions.
+Both datasets, all three training seeds, all five constant-baseline conditions.
 
 For every run, TRL logs the full-parameter gradient norm of each of the 150 steps. A rule's
 run and the full-group run of the same seed and GPU type see the same prompt at every step

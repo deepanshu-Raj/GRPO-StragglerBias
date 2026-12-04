@@ -1,6 +1,6 @@
 """Per-step update size by selection rule: gradient-panel prediction vs logged training norms.
 
-[Aniket] Two questions about the training objective, answered without a GPU:
+CPU analysis of gradient norms and clipping:
 
 1. Does the panel's per-step noise transfer to real training? For each rule the panel gives the
    distribution of one group's update, (1/G) sum_i wa_i s_i (LM-head score, sketched). Its RMS

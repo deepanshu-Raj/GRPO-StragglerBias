@@ -1,6 +1,6 @@
 """Gradient panel: N prompts x S sampled responses with sketched LM-head scores.
 
-[Aniket; implements the measurement design of proposal §2.4.] Runs on CUDA, Apple MPS or CPU.
+Runs on CUDA, Apple MPS or CPU.
 
 For each prompt, S responses are sampled with the TRAINING prompt and decoding (P2 prompt from
 scripts/train_grpo_full_finetune.py, T=1.0, top-p=0.95, top-k=0). The exact sampled token ids
@@ -49,7 +49,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from train_grpo_full_finetune import make_prompt  # noqa: E402  (Deepanshu's prompt, unchanged)
+from train_grpo_full_finetune import make_prompt  # noqa: E402
 
 from grpo_straggler_bias.rewards import correctness_reward  # noqa: E402
 

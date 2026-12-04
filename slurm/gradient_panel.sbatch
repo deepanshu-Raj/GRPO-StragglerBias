@@ -1,5 +1,5 @@
 #!/bin/bash
-# Full gradient panel (proposal §2.4) on Cronus: 128 GSM8K train prompts x 64 responses,
+# Full gradient panel on Cronus: 128 GSM8K train prompts x 64 responses,
 # Qwen2.5-1.5B, 2048-token cap. Uses the same .venv and partition as the project environment.
 # Resumable: if it hits the time limit, resubmit and it continues where it stopped.
 # Afterwards, on any machine (CPU is fine):

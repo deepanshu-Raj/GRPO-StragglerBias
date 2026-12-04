@@ -53,7 +53,7 @@ We compare exact and estimated inverse-probability weights, capped Kaplan–Meie
 
 Exact inverse-probability weighting is an oracle reference. The Kaplan–Meier estimator instead uses retained lengths and right-censored observations from preceding groups.
 
-**REF:** [Mathematical derivations](docs/derivation.md)
+[Mathematical derivations](docs/derivation.md)
 
 ## Gradient Bias and Variance
 
@@ -71,7 +71,7 @@ Shortest-6 retains biases of **0.56 and 0.70** even after rescaling, whereas ran
 
 Exact inclusion probabilities recover an approximately unbiased estimate, but within-prompt noise increases from 3.35 to 18.16 on GSM8K and from 3.49 to 22.76 on ARC-Challenge. Estimating or capping the weights reduces this variance at the expense of residual bias.
 
-**REF:** [Gradient-panel methodology](docs/gradient_panel.md)
+[Gradient-panel methodology](docs/gradient_panel.md)
 
 ## Randomized Waiting
 
@@ -101,8 +101,8 @@ Shortest-6 differs from full-group training by −0.76 percentage points on GSM8
 
 The experiments therefore establish estimator-level bias without establishing a corresponding short-horizon accuracy degradation. They do not demonstrate equivalence between training conditions.
 
-- [Experimental configuration](configs/experiments.json) ·
-- [GSM8K analysis](analysis/real/SEED_ANALYSIS.md) ·
+- [Experimental configuration](configs/experiments.json)
+- [GSM8K analysis](analysis/real/SEED_ANALYSIS.md)
 - [ARC-Challenge analysis](analysis/real/ARC_SEED_ANALYSIS.md)
 
 ## Decoding Cost
@@ -111,7 +111,7 @@ Using recorded response lengths, shortest-6 reduces the estimated single-group d
 
 All eight responses are generated before selection in our implementation. These estimates describe simulated decode-iteration savings rather than measured throughput or wall-clock acceleration. Prefill, scheduling and preemption costs are not included.
 
-**REF:** [Decode-iteration analysis](analysis/real/SIMULATED_WAIT.md)
+[Decode-iteration analysis](analysis/real/SIMULATED_WAIT.md)
 
 ## Reproduce
 

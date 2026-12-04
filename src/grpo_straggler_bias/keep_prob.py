@@ -20,7 +20,7 @@ Functions (all torch, computed in float64, any leading shape unless stated):
 * ``group_ecdf_keep_prob(lengths, G, K)``: plug-in q using each group's own other G-1 lengths
     (one candidate definition of C3's F; see docs/derivation.md §5).
 * ``eps_wait_incl_prob(q, eps) -> pi``: C5 inclusion probability, pi = eps + (1-eps) q.
-* Reference masks (TEST/REFERENCE UTILITIES ONLY; the training hooks are Tipireddy's):
+* Reference masks for estimator validation:
   ``shortest_k_mask`` (seeded uniform random tie-break), ``random_k_mask``, ``eps_wait_mask``.
   Shapes: lengths [B, G] -> bool mask [B, G] with exactly K True per row (G for an eps-wait step).
 

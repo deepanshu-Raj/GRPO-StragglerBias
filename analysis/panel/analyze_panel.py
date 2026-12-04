@@ -1,6 +1,6 @@
 """Bias and variance of every selection/weighting rule on a real gradient panel.
 
-[Aniket] Input: a panel from analysis/panel/generate_panel.py (X prompts x S responses with
+Input: a panel from analysis/panel/generate_panel.py (X prompts x S responses with
 sketched LM-head scores). Output: results/metrics/gradient_panel_<name>/summary.json and
 analysis/panel/PANEL_RESULTS_<name>.md.
 
@@ -47,7 +47,7 @@ from grpo_straggler_bias.weights import weighted_advantages
 
 ROOT = Path(__file__).resolve().parents[2]
 G, K, B_CONST, CAP = 8, 6, 0.5, 10.0
-NS = (1, 20, 150, 4800)  # 1 group; 20 groups; one run here (150); proposal scale (32 x 150)
+NS = (1, 20, 150, 4800)  # 1 group; 20 groups; 150 training steps; hypothetical 32-prompt batches
 
 
 def load_panel(d: Path):
@@ -438,7 +438,7 @@ def main() -> None:
     md += [
         "",
         "RMSE_N = sqrt(bias² + var/N)/‖g‖ for an average of N independent groups (relative "
-        "to the panel gradient g). N=150 is one of our training runs; N=4800 is the proposal's "
+        "to the panel gradient g). N=150 matches the training budget; N=4800 corresponds to "
         "32 prompts × 150 steps.",
         "",
         "## Eq. 2 in closed form (shortest-6, constant baseline, exact q; no resampling)",

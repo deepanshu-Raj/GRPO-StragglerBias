@@ -1,6 +1,6 @@
-"""SIMULATED batch-level wait-time savings of keeping the K fastest of G (proposal H3/H4).
+"""SIMULATED batch-level wait-time savings of keeping the K fastest of G.
 
-[Aniket] NOT a measurement. Proxy: with all requests starting together and one token
+Simulated decode iterations, not measured runtime. Proxy: with all requests starting together and one token
 decoded per iteration, a prompt group is "done" once its K-th shortest response finishes, and
 a step ends when every prompt in the batch is done. So decode iterations per step are
     T_K(B) = max over the B prompts of L_(K),p.
@@ -10,7 +10,7 @@ throughput dependence on the number of active sequences, and scoring time are ig
 Data: real group lengths from committed logs (training rollouts of the two full-group runs,
 300 groups; the 40-prompt pilot, generated with a 2048 cap). Batches are formed by sampling
 B groups with replacement (5000 batches per B; 95% bootstrap CI over groups). Also reports
-caps applied post hoc (min(L, cap)) and the i.i.d.-exponential model of the proposal.
+caps applied post hoc (min(L, cap)) and an i.i.d. exponential reference model.
 ARC-Challenge: the three full-group training runs (seeds 42-44, 450 groups), with a separate
 random stream so that the GSM8K numbers do not change.
 
@@ -111,11 +111,11 @@ def main() -> None:
     md += [
         "",
         "Reading: with the training-rollout lengths (no response near the cap) the simulated "
-        "saving GROWS with the number of prompts per step, because the slowest response in a "
+        "saving increases with the number of prompts per step, because the slowest response in a "
         "batch grows faster with B than the slowest 6th-shortest. With the pilot lengths, "
         "where some responses hit the 2048 cap, a binding cap removes the tail that dropping "
-        "would save: at cap 512 the saving falls to ~0 at large B. So the proposal's H4 "
-        "expectation (smaller savings at batch level) holds only when the cap binds. Pilot "
+        "would save: at cap 512 the saving falls to ~0 at large B. Smaller savings at larger batch sizes "
+        "are observed when the generation cap binds. Pilot "
         "estimates rest on 40 groups and are noisy. Single-group savings on real training "
         "lengths (23%) are well below the exponential model's 55%. These are simulated "
         "decode-iteration counts, to be reported separately from any measured wall-clock time. "

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Full gradient panel (proposal §2.4) on RCC Midway3: 128 GSM8K train prompts x 64 responses,
+# Full gradient panel on RCC Midway3: 128 GSM8K train prompts x 64 responses,
 # Qwen2.5-1.5B, 2048-token cap; then sketch verification and the analysis, in the same job.
 # First run `bash slurm/rcc_setup.sh` once on a login node (compute nodes are offline).
 # Submit from the repo root:  sbatch slurm/gradient_panel_rcc.sbatch

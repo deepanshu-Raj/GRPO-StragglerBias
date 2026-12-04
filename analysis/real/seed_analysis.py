@@ -1,7 +1,7 @@
-"""Multi-seed accuracy comparison and checks for the RCC training runs.  [Aniket]
+"""Multi-seed accuracy comparison and checks for the RCC training runs.
 
 Inputs: the confirmatory GSM8K evaluations (1,191 held-out questions, greedy) and training logs.
-  seed 42: the Cronus runs (Deepanshu) for full / shortest-6 / random-6 / eps-wait, C4 from RCC
+  seed 42: the Cronus runs for full / shortest-6 / random-6 / eps-wait, C4 from RCC
   seeds 43, 44: RCC runs (scripts/train_grpo_online_correction.py, job array on Midway3)
   RCC replicas of the four seed-42 runs, if present, are reported separately as a check.
 

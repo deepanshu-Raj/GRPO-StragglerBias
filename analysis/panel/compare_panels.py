@@ -1,4 +1,4 @@
-"""Paired comparison of two gradient panels drawn on the same prompts.  [Aniket]
+"""Paired comparison of two gradient panels drawn on the same prompts.
 
 Written for the repetition-penalty question (docs/review_findings.md section 8): the first
 panels were sampled with repetition penalty 1.1 (inherited from the checkpoint's

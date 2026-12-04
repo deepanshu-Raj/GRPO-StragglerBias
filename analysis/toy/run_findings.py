@@ -141,7 +141,7 @@ def exact_section() -> tuple[list[str], dict[str, dict[str, float]]]:
         out.append(f"| {name} | {rel_bias(m, g):.4f} | {cosine(m, g):.5f} | {var:.2f} |")
     out += [
         "",
-        "The two C5 rows with b=0.5 compare the proposal's marginal weighting (1/pi with "
+        "The two C5 rows with b=0.5 compare marginal inclusion weighting (1/pi with "
         "pi = eps + (1-eps) q, needs q) with the group-conditional weighting used in "
         "`online_wait.py` (weight 1/eps on the realized dropped responses of a waited step, no q "
         "needed). Both are exactly unbiased with a constant baseline; see derivation.md §7.",

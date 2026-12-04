@@ -1,8 +1,8 @@
 #!/bin/bash
-# One-time setup on an RCC Midway3 LOGIN node (compute nodes have no internet).  [Aniket]
+# One-time setup on an RCC Midway3 LOGIN node (compute nodes have no internet).
 # Run from the repo root, with the repo cloned on scratch:
 #   cd /scratch/midway3/$USER && git clone https://github.com/deepanshu-Raj/GRPO-StragglerBias.git
-#   cd GRPO-StragglerBias && git checkout aniket/gradient-panel && bash slurm/rcc_setup.sh
+#   cd GRPO-StragglerBias && bash slurm/rcc_setup.sh
 #
 # Creates a Python 3.12 environment on scratch (the repo needs >= 3.12; Midway3's standard
 # python module is 3.11), installs the pinned dependencies, and pre-downloads the pinned model

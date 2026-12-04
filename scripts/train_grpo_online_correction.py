@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Fixed-baseline online GRPO with two additions: the C4 method and a training seed.
 
-[Aniket] Wraps Deepanshu's ``scripts/train_grpo_fixed_baseline.py`` WITHOUT editing it: its
+Extends ``scripts/train_grpo_fixed_baseline.py``: its
 recorder, reward function, trainer, prompt and GRPOConfig are reused, and only two things
 differ.
 
-* ``--method c4``: estimated, capped weighting (proposal C4) from
+* ``--method c4``: estimated, capped inverse-probability weighting (C4) from
   ``grpo_straggler_bias.online_correction.C4OnlineCorrection``. It keeps the same responses
   as ``shortest``, uses KM q_hat over the previous 20 steps, cap 10, and the same constant
   baseline. It is dispatched by replacing the module-level ``fixed_baseline_advantages``
@@ -42,7 +42,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import GRPOConfig
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import train_grpo_fixed_baseline as fb  # noqa: E402  (Deepanshu's, unchanged)
+import train_grpo_fixed_baseline as fb  # noqa: E402
 from train_grpo_full_finetune import (  # noqa: E402
     MAX_COMPLETION_TOKENS,
     MODEL,

@@ -18,13 +18,13 @@ namespaces = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Added on aniket/keep-prob-weights: src on path without install, and a `slow` marker
+# Include src on the Python path and register slow tests
 # (long Monte Carlo tests are skipped by default; run them with `pytest -m slow`).
 pythonpath = ["src"]
 markers = ["slow: long Monte Carlo tests; run with `pytest -m slow`"]
 addopts = "-ra -m 'not slow'"
 
-# Added on aniket/keep-prob-weights (lint config only; ruff is a dev tool, not pinned).
+# Lint configuration (ruff is an optional development dependency).
 [tool.ruff]
 line-length = 100
 target-version = "py312"

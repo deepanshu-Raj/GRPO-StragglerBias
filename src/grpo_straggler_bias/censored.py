@@ -2,7 +2,7 @@
 
 Spec
 ----
-C4, as in the proposal (§2.3): each prompt is seen ~once, so F_x cannot be estimated per
+C4: each prompt is seen ~once, so F_x cannot be estimated per
 prompt. Instead, per group:
   1. normalise lengths by the group's ceil(K/2)-th shortest length c (always observed);
   2. kept responses are events at L_i / c; dropped responses are right-censored at

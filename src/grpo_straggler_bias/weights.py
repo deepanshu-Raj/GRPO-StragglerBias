@@ -21,7 +21,7 @@ weighted advantage.
 Baselines (``baseline=`` is REQUIRED):
     "constant"     b = ``constant`` (0 => no baseline).           Unbiased with exact pi.
     "kept_mean"    b = mean of kept rewards (standard GRPO on the kept set).
-    "weighted_loo" b_{-i} = sum_{j in S\\i} w_j r_j / sum_{j in S\\i} w_j  (proposal).
+    "weighted_loo" b_{-i} = sum_{j in S\\i} w_j r_j / sum_{j in S\\i} w_j.
                    With w = 1 and all kept this is RLOO. NOT unbiased under shortest-K.
     "ht_loo"       b_{-i} = sum_{j in S\\i} w_j r_j / (G - 1)  (non-normalised HT LOO).
     "external"     b = ``external`` ([B, G] or [B, 1]); caller guarantees it uses no dropped

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Online training runs left in the project, on RCC Midway3 (A100, native bf16).  [Aniket]
+# Multi-seed online GRPO training, on RCC Midway3 (A100, native bf16).
 #   task 0      greedy eval of the pretrained model (calibration: must reproduce 715/1191)
 #   tasks 1-15  {full, shortest, random, occasional-full, c4} x seeds {42, 43, 44}:
 #               150-step training (scripts/train_grpo_online_correction.py), then greedy eval

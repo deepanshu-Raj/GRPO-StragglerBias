@@ -28,7 +28,7 @@ Types (p, length, reward): (.30, 2, 1), (.20, 3, 1), (.15, 1, 0), (.30, 7, 0), (
 | C5 exact-pi, b=0.5 /G | 0.0000 | 1.00000 | 0.58 |
 | C5 group-conditional (online_wait), b=0.5 /G | 0.0000 | 1.00000 | 0.90 |
 
-The two C5 rows with b=0.5 compare the proposal's marginal weighting (1/pi with pi = eps + (1-eps) q, needs q) with the group-conditional weighting used in `online_wait.py` (weight 1/eps on the realized dropped responses of a waited step, no q needed). Both are exactly unbiased with a constant baseline; see derivation.md §7.
+The two C5 rows with b=0.5 compare marginal inclusion weighting (1/pi with pi = eps + (1-eps) q, needs q) with the group-conditional weighting used in `online_wait.py` (weight 1/eps on the realized dropped responses of a waited step, no q needed). Both are exactly unbiased with a constant baseline; see derivation.md §7.
 
 ### 1b. eps-wait: exact variance of the two unbiased weightings (b = 0.5)
 

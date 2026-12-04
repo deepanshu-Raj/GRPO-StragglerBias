@@ -1,5 +1,5 @@
-"""Write artifacts/numbers.tex: every gradient-panel number used by the poster and the report, as
-LaTeX macros read from the committed summaries. [Aniket]
+"""Write artifacts/numbers.tex: numerical results used in the manuscript, as
+LaTeX macros read from the committed summaries.
 
     .venv/bin/python artifacts/scripts/make_numbers.py
 
@@ -35,7 +35,7 @@ PANELS = {
     "small": M / "gradient_panel_qwen1.5b_p64_s32" / "summary.json",
     "arc": M / "gradient_panel_arc_qwen1.5b_p128_s64_rp1" / "summary.json",
 }
-ARC = M / "arc_seed_analysis.json"  # analysis/real/arc_seed_analysis.py (Deepanshu)
+ARC = M / "arc_seed_analysis.json"  # analysis/real/arc_seed_analysis.py
 NORMS = M / "norm_transfer.json"  # analysis/real/norm_transfer.py
 WAIT = ROOT / "analysis" / "real" / "SIMULATED_WAIT.json"  # analysis/real/simulated_wait.py
 T975 = {2: 4.302653, 3: 3.182446}  # t_{0.975, df}
